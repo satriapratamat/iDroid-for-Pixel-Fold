@@ -112,10 +112,12 @@ final class PanelView extends SurfaceView implements SurfaceHolder.Callback, Pan
     private volatile float pixelScale;  // this screen's pixels for one of the panel's
     private final SharedPreferences phoneDisplayPrefs;
     private volatile boolean pixelPerfect;
+    private volatile boolean displayFill;
     private volatile boolean aboveNavigationBar;
     private boolean nativeSizeLayout;  // guarded by lock, with screen
     private final SharedPreferences.OnSharedPreferenceChangeListener phoneDisplayChanged = (prefs, key) -> {
         if (key == null || PhoneDisplay.PIXEL_PERFECT.equals(key)) refreshPixelPerfect(prefs);
+        if (key == null || PhoneDisplay.DISPLAY_FILL.equals(key)) refreshDisplayFill(prefs);
     };
     /**
      * On iPad and HomeView, two fingers magnify and pan the Android view.
@@ -424,6 +426,7 @@ final class PanelView extends SurfaceView implements SurfaceHolder.Callback, Pan
         if (phoneDisplayPrefs != null) {
             phoneDisplayPrefs.registerOnSharedPreferenceChangeListener(phoneDisplayChanged);
             refreshPixelPerfect(phoneDisplayPrefs);
+            refreshDisplayFill(phoneDisplayPrefs);
         }
         if (macTouchPrefs != null) {
             macTouchPrefs.registerOnSharedPreferenceChangeListener(macTouchChanged);
@@ -908,6 +911,14 @@ final class PanelView extends SurfaceView implements SurfaceHolder.Callback, Pan
         syncRotation();
     }
 
+    private void refreshDisplayFill(SharedPreferences prefs) {
+        boolean enabled = prefs.getBoolean(PhoneDisplay.DISPLAY_FILL, false);
+        if (enabled == displayFill) return;
+        cancelTouches();
+        displayFill = enabled;
+        syncRotation();
+    }
+
     void setAboveNavigationBar(boolean above) {
         if (aboveNavigationBar == above) return;
         aboveNavigationBar = above;
@@ -962,9 +973,11 @@ final class PanelView extends SurfaceView implements SurfaceHolder.Callback, Pan
             w = frameWidth;
             h = frameHeight;
         } else if (!watch && !mac && zoomButton == null
-                && (Math.abs(width / displayAspect - height) <= width / 320f
+                && (displayFill
+                    || Math.abs(width / displayAspect - height) <= width / 320f
                     || (aboveNavigationBar && PhoneDisplay.navigationSeam(width, height, w)))) {
             // A guest height rounded to an even point can leave a hairline at either edge.
+            // Display fill also stretches to fill the active display when folding or unfolding live.
             w = width;
             h = height;
         }

@@ -1081,9 +1081,17 @@ public final class SettingsActivity extends Activity {
                     "tall screen immersive tall screen aspect black bars vertical room "
                             + searchTranslations(R.string.phone_immersive_detail),
                     Page.DISPLAY, R.drawable.ic_ui_home_display, indigo);
+            indexSetting(R.string.phone_fit_foldable,
+                    "pixel fold foldable cover outer inner wide aspect black bars "
+                            + searchTranslations(R.string.phone_fit_foldable_detail),
+                    Page.DISPLAY, R.drawable.ic_ui_home_display, indigo);
             indexSetting(R.string.phone_pixel_perfect,
                     "pixel perfect alignment 像素 精确 对齐", Page.DISPLAY,
                     R.drawable.ic_ui_home_display, indigo);
+            indexSetting(R.string.phone_display_fill,
+                    "fill stretch full screen black bars fold unfold "
+                            + searchTranslations(R.string.phone_display_fill_detail),
+                    Page.DISPLAY, R.drawable.ic_ui_home_display, indigo);
             indexSetting(R.string.settings_dynamic_island,
                     "dynamic island notch cutout live activity 灵动岛 刘海 遮挡 实时活动 "
                             + searchTranslations(R.string.settings_dynamic_island_off,
@@ -1638,12 +1646,25 @@ public final class SettingsActivity extends Activity {
                         hint = getString(R.string.phone_next_boot);
                         render();
                     });
+            ui.switchRow(screen, getString(R.string.phone_fit_foldable),
+                    getString(R.string.phone_fit_foldable_detail),
+                    prefs.getBoolean(PhoneDisplay.FIT_FOLDABLE, false),
+                    (button, checked) -> {
+                        prefs.edit().putBoolean(PhoneDisplay.FIT_FOLDABLE, checked).apply();
+                        hint = getString(R.string.phone_next_boot);
+                        render();
+                    });
             // The default is worth knowing only while these still are; a choice just made says what it takes.
             ui.footer(screen, hint != null ? hint : getString(R.string.display_next_boot));
-            ui.switchRow(group(null), getString(R.string.phone_pixel_perfect),
+            LinearLayout fitGroup = group(null);
+            ui.switchRow(fitGroup, getString(R.string.phone_pixel_perfect),
                     getString(R.string.phone_pixel_perfect_detail),
                     prefs.getBoolean(PhoneDisplay.PIXEL_PERFECT, false),
                     (button, checked) -> prefs.edit().putBoolean(PhoneDisplay.PIXEL_PERFECT, checked).apply());
+            ui.switchRow(fitGroup, getString(R.string.phone_display_fill),
+                    getString(R.string.phone_display_fill_detail),
+                    prefs.getBoolean(PhoneDisplay.DISPLAY_FILL, false),
+                    (button, checked) -> prefs.edit().putBoolean(PhoneDisplay.DISPLAY_FILL, checked).apply());
             android.content.SharedPreferences panelPrefs = getSharedPreferences("panel", MODE_PRIVATE);
             String islandLabel = getString(R.string.settings_dynamic_island);
             String[] islands = {getString(R.string.settings_dynamic_island_off),
@@ -2621,6 +2642,12 @@ public final class SettingsActivity extends Activity {
     /** A width in points, or Auto (fit to this screen's real resolution without supersampling). */
     private String pointsLabel(int requested, PhoneDisplay current) {
         if (requested == PhoneDisplay.IPHONE_14) return getString(R.string.phone_points_iphone14);
+        if (requested == PhoneDisplay.PIXEL_FOLD_OUTER || requested == PhoneDisplay.PIXEL_FOLD_INNER) {
+            PhoneDisplay preset = Device.phoneDisplay(this, requested, current.quality);
+            int res = requested == PhoneDisplay.PIXEL_FOLD_OUTER
+                    ? R.string.phone_points_pixel_fold_outer : R.string.phone_points_pixel_fold_inner;
+            return getString(res, preset.mode(), preset.scale);
+        }
         if (requested == PhoneDisplay.AUTO) {
             if (Gpu.cpuChosen(this)) {
                 PhoneDisplay cpuFit = Device.phoneDisplay(this, PhoneDisplay.AUTO, 2);
@@ -2650,10 +2677,12 @@ public final class SettingsActivity extends Activity {
     private void chooseDisplay(android.content.SharedPreferences prefs, PhoneDisplay current, boolean zoom) {
         int[] choices;
         if (zoom) {
-            choices = new int[PhoneDisplay.WIDTHS.length + 2];
+            choices = new int[PhoneDisplay.WIDTHS.length + 4];
             choices[0] = PhoneDisplay.AUTO;
             choices[1] = PhoneDisplay.IPHONE_14;
-            System.arraycopy(PhoneDisplay.WIDTHS, 0, choices, 2, PhoneDisplay.WIDTHS.length);
+            choices[2] = PhoneDisplay.PIXEL_FOLD_OUTER;
+            choices[3] = PhoneDisplay.PIXEL_FOLD_INNER;
+            System.arraycopy(PhoneDisplay.WIDTHS, 0, choices, 4, PhoneDisplay.WIDTHS.length);
         } else {
             choices = new int[]{2, 3, PhoneDisplay.AUTO};
         }

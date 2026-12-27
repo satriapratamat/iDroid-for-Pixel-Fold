@@ -236,10 +236,11 @@ enum Device {
         android.os.PowerManager power = c.getSystemService(android.os.PowerManager.class);
         int longSide = Math.max(w, h);
         int navigation = mode == null ? 0 : navigationRoom(c, d, longSide);
-        boolean immersive = c.getSharedPreferences(PhoneDisplay.PREFS, Context.MODE_PRIVATE)
-                .getBoolean(PhoneDisplay.IMMERSIVE, false);
+        android.content.SharedPreferences prefs = c.getSharedPreferences(PhoneDisplay.PREFS, Context.MODE_PRIVATE);
+        boolean immersive = prefs.getBoolean(PhoneDisplay.IMMERSIVE, false);
+        boolean fitFoldable = prefs.getBoolean(PhoneDisplay.FIT_FOLDABLE, false);
         return new PhoneDisplay(points, quality, power != null && power.isPowerSaveMode(),
-                Math.min(w, h), longSide, navigation, immersive);
+                Math.min(w, h), longSide, navigation, immersive, fitFoldable);
     }
 
     /** {@link PhoneDisplay#cameraHole} of this phone, for a picture that begins at the panel's top. */

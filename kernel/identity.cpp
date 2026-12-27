@@ -148,14 +148,14 @@ bool sync_mobilegestalt_mode(const char* root, unsigned width, unsigned height, 
 
 bool configure_display(const char* spec) {
   if (!phone()) return false;
-  // PhoneDisplay rounds to even points from the stock aspect through 21:9, or 22.5:9
-  // when the app's Immersive setting is on. Its WIDTHS are these
-  // (PhoneDisplayTest and tests/host/identitytest.cpp check both sides).
+  // PhoneDisplay rounds to even points from 11:10 (when Fit foldable screens is on, covering
+  // Pixel Fold gen 1 outer 17.4:9 and inner 6:5) through 21:9, or 22.5:9 when Immersive is on.
+  // Its WIDTHS are these (PhoneDisplayTest and tests/host/identitytest.cpp check both sides).
   unsigned w, h, scale;
   if (sscanf(spec, "%4ux%4u@%1u", &w, &h, &scale) != 3) return false;
-  for (unsigned points : {320u, 346u, 360u, 390u, 406u, 460u, 520u}) {
+  for (unsigned points : {320u, 346u, 360u, 390u, 406u, 460u, 520u, 612u}) {
     if ((scale == 2 || scale == 3) && w == points * scale && h % (2 * scale) == 0 &&
-        h >= 2 * ((points * 422 + 195) / 390) * scale && h <= 2 * ((points * 5 + 2) / 4) * scale) {
+        h >= 2 * ((points * 11 + 10) / 20) * scale && h <= 2 * ((points * 5 + 2) / 4) * scale) {
       char mode[32];
       snprintf(mode, sizeof mode, "%ux%u@%u", w, h, scale);
       if (strcmp(spec, mode)) continue;

@@ -5,14 +5,22 @@ package dev.idroid.panel;
 final class PhoneDisplay {
     static final String PREFS = "phone-display", WIDTH = "points", SCALE = "scale";
     static final String PIXEL_PERFECT = "pixel-perfect", IMMERSIVE = "immersive";
+    static final String FIT_FOLDABLE = "fit-foldable", DISPLAY_FILL = "display-fill";
     static final float TALL_MAX = 5f / 2;
-    static final int AUTO = -1, IPHONE_14 = -2;
+    // 11:10 accommodates Pixel Fold gen 1 inner (6:5 = 1.2) including a persistent gesture bar,
+    // while keeping square/landscape panels rejected until the user opts in via Fit foldable screens.
+    static final float SHORT_MIN = 11f / 10;
+    // Physical portrait dimensions for Google Pixel Fold (gen 1) cover and inner displays.
+    static final int PIXEL_FOLD_OUTER_WIDTH = 1080, PIXEL_FOLD_OUTER_HEIGHT = 2092;
+    static final int PIXEL_FOLD_INNER_WIDTH = 1840, PIXEL_FOLD_INNER_HEIGHT = 2208;
+    static final int AUTO = -1, IPHONE_14 = -2, PIXEL_FOLD_OUTER = -3, PIXEL_FOLD_INNER = -4;
     // 360 pt at 3x is 1080 pixels wide: on the many 1080 x 2340 (19.5:9) phones, such as the
     // Galaxy A56, the tall-screen height below makes it exactly the panel's resolution, so iOS
-    // draws no more pixels than the screen has. kernel/identity.cpp accepts the same widths.
-    static final int[] WIDTHS = {320, 346, 360, 390, 406, 460, 520};
+    // draws no more pixels than the screen has. 612 pt at 3x is 1836 px wide for the Pixel Fold
+    // gen 1 inner display (1840 x 2208). kernel/identity.cpp accepts the same widths.
+    static final int[] WIDTHS = {320, 346, 360, 390, 406, 460, 520, 612};
     private final int shortSide, longSide, usableHeight;
-    private final boolean fillTall;
+    private final boolean fillTall, fitFoldable;
     final int requestedWidth, points, quality, scale, width, height;
 
     PhoneDisplay(int requested, int quality) {
@@ -33,25 +41,38 @@ final class PhoneDisplay {
 
     PhoneDisplay(int requested, int quality, boolean saving, int shortSide, int longSide,
                  int navigation, boolean fillTall) {
+        this(requested, quality, saving, shortSide, longSide, navigation, fillTall, false);
+    }
+
+    PhoneDisplay(int requested, int quality, boolean saving, int shortSide, int longSide,
+                 int navigation, boolean fillTall, boolean fitFoldable) {
         this.shortSide = shortSide;
         this.longSide = longSide;
         this.fillTall = fillTall;
-        // Keep Auto's width tied to the physical panel. Only the tall-screen extension
-        // uses the room left by MainActivity.aboveNavigationBar, down to the stock aspect.
-        // Immersive still subtracts that inset when the panel is taller than 22.5:9, then
-        // the ceiling is applied to the usable ratio.
-        usableHeight = navigationRoom(shortSide, longSide, navigation, fillTall)
+        this.fitFoldable = fitFoldable;
+        // Keep Auto's width tied to the physical panel. Only the aspect extension
+        // uses the room left by MainActivity.aboveNavigationBar, down to the stock aspect
+        // (or SHORT_MIN when fitFoldable is enabled). Immersive still subtracts that inset
+        // when the panel is taller than 22.5:9, then the ceiling is applied to the usable ratio.
+        usableHeight = navigationRoom(shortSide, longSide, navigation, fillTall, fitFoldable)
                 ? longSide - navigation : longSide;
         this.quality = quality == AUTO || quality == 2 ? quality : 3;
         scale = this.quality == AUTO ? (saving ? 2 : 3) : this.quality;
+        float ratio = shortSide > 0 ? (float) usableHeight / shortSide : 0;
         if (requested == IPHONE_14) {
             // Some apps estimate keyboard height from a table of known screen sizes.
             // A 390 pt width alone can still be taller than the iPhone 14 (#3834).
             requestedWidth = IPHONE_14;
             points = 390;
+        } else if (requested == PIXEL_FOLD_OUTER) {
+            requestedWidth = PIXEL_FOLD_OUTER;
+            points = 360;
+        } else if (requested == PIXEL_FOLD_INNER) {
+            requestedWidth = PIXEL_FOLD_INNER;
+            points = 612;
         } else if (requested == AUTO) {
             requestedWidth = AUTO;
-            points = autoPoints(shortSide, longSide, scale, fillTall);
+            points = autoPoints(shortSide, longSide, scale, fillTall, fitFoldable);
         } else {
             int valid = 390;
             for (int w : WIDTHS) if (w == requested) valid = w;
@@ -61,12 +82,22 @@ final class PhoneDisplay {
         width = points * scale;
         // Round in points first so both backing scales have the same layout and even pixels.
         // Extend the iPhone layout on tall phones, up to 22.5:9 when Immersive is on.
-        // Keep the stock layout on tablets, foldable inner displays and unusually long screens.
-        float ratio = shortSide > 0 ? (float) usableHeight / shortSide : 0;
-        if (fillTall && ratio > 21f / 9) ratio = Math.min(ratio, TALL_MAX);
-        else if (ratio < 844f / 390 || ratio > 21f / 9) ratio = 844f / 390;
-        // The iPhone 14 preset stays 390 × 844 pt even when Immersive would extend the layout.
-        height = (requested == IPHONE_14 ? 844 : 2 * Math.round(points * ratio / 2)) * scale;
+        // When fitFoldable is on, also adapt shorter/wider screens down to 11:10 (e.g. Pixel Fold
+        // outer 17.4:9 and inner 6:5).
+        float minRatio = fitFoldable ? SHORT_MIN : 844f / 390;
+        if (requested == PIXEL_FOLD_OUTER) {
+            height = 2 * Math.round(points * ((float) PIXEL_FOLD_OUTER_HEIGHT / PIXEL_FOLD_OUTER_WIDTH) / 2) * scale;
+        } else if (requested == PIXEL_FOLD_INNER) {
+            height = 2 * Math.round(points * ((float) PIXEL_FOLD_INNER_HEIGHT / PIXEL_FOLD_INNER_WIDTH) / 2) * scale;
+        } else if (requested == IPHONE_14) {
+            // The iPhone 14 preset stays 390 × 844 pt even when Immersive or foldable fitting is on.
+            height = 844 * scale;
+        } else {
+            if (fillTall && ratio > 21f / 9) ratio = Math.min(ratio, TALL_MAX);
+            else if (fitFoldable && ratio > 0 && ratio < minRatio) ratio = minRatio;
+            else if (ratio < minRatio || ratio > 21f / 9) ratio = 844f / 390;
+            height = 2 * Math.round(points * ratio / 2) * scale;
+        }
     }
 
     /** How an Auto width choice relates to the host panel's physical dimensions. */
@@ -85,26 +116,37 @@ final class PhoneDisplay {
     }
 
     static int autoPoints(int shortSide, int longSide, int scale, boolean fillTall) {
-        if (!phoneAspect(shortSide, longSide, fillTall) || scale <= 0) return 390;
+        return autoPoints(shortSide, longSide, scale, fillTall, false);
+    }
+
+    static int autoPoints(int shortSide, int longSide, int scale, boolean fillTall, boolean fitFoldable) {
+        if (!phoneAspect(shortSide, longSide, fillTall, fitFoldable) || scale <= 0) return 390;
+        float ratio = (float) longSide / shortSide;
+        // On foldable inner / tablet-shaped screens (ratio < 1.6), allow wider point sizes up to
+        // the panel width so the guest keeps enough vertical room for sheets and keyboards.
+        int maxWidth = fitFoldable && ratio < 1.6f ? WIDTHS[WIDTHS.length - 1] : 390;
         int best = WIDTHS[0];
         for (int w : WIDTHS) {
-            if (w <= 390 && w * scale <= shortSide) best = w;
+            if (w <= maxWidth && w * scale <= shortSide) best = w;
         }
         return best;
     }
 
-    private static boolean phoneAspect(int shortSide, int longSide, boolean fillTall) {
+    private static boolean phoneAspect(int shortSide, int longSide, boolean fillTall, boolean fitFoldable) {
         if (shortSide <= 0 || longSide <= 0) return false;
         float ratio = (float) longSide / shortSide;
-        return ratio >= 844f / 390 && ratio <= (fillTall ? TALL_MAX : 21f / 9);
+        float minRatio = fitFoldable ? SHORT_MIN : 844f / 390;
+        return ratio >= minRatio && ratio <= (fillTall ? TALL_MAX : 21f / 9);
     }
 
     /** The gesture bar sits in a phone-shaped panel whose layout can use the space above it.
      * Immersive includes a panel above {@link #TALL_MAX}; the ceiling is applied after the inset. */
-    private static boolean navigationRoom(int shortSide, int longSide, int navigation, boolean fillTall) {
+    private static boolean navigationRoom(int shortSide, int longSide, int navigation,
+                                          boolean fillTall, boolean fitFoldable) {
         if (shortSide <= 0 || navigation <= 0 || navigation >= longSide) return false;
         float ratio = (float) longSide / shortSide;
-        if (ratio < 844f / 390) return false;
+        float minRatio = fitFoldable ? SHORT_MIN : 844f / 390;
+        if (ratio < minRatio) return false;
         return fillTall || ratio <= 21f / 9;
     }
 
@@ -207,6 +249,11 @@ final class PhoneDisplay {
     PhoneDisplay effective(java.util.List<String> args) {
         Args found = scan(args);
         if (!found.display) return found.panel ? null : standard() ? null : this;
+        for (int preset : new int[]{PIXEL_FOLD_OUTER, PIXEL_FOLD_INNER}) for (int s = 2; s <= 3; s++) {
+            PhoneDisplay candidate = new PhoneDisplay(preset, s);
+            if (candidate.spec().equals(found.spec)) return candidate;
+        }
+        int nav = longSide - usableHeight;
         for (int w : WIDTHS) for (int s = 2; s <= 3; s++) {
             PhoneDisplay candidate = new PhoneDisplay(w, s);
             if (candidate.spec().equals(found.spec)) return candidate;
@@ -216,13 +263,28 @@ final class PhoneDisplay {
                 candidate = new PhoneDisplay(w, s, false, shortSide, longSide, 0, true);
                 if (candidate.spec().equals(found.spec)) return candidate;
             }
-            if (usableHeight != longSide) {
-                candidate = new PhoneDisplay(w, s, false, shortSide, longSide, longSide - usableHeight);
+            if (fitFoldable) {
+                candidate = new PhoneDisplay(w, s, false, shortSide, longSide, 0, fillTall, true);
                 if (candidate.spec().equals(found.spec)) return candidate;
                 if (fillTall) {
-                    candidate = new PhoneDisplay(w, s, false, shortSide, longSide,
-                            longSide - usableHeight, true);
+                    candidate = new PhoneDisplay(w, s, false, shortSide, longSide, 0, false, true);
                     if (candidate.spec().equals(found.spec)) return candidate;
+                }
+            }
+            if (usableHeight != longSide) {
+                candidate = new PhoneDisplay(w, s, false, shortSide, longSide, nav);
+                if (candidate.spec().equals(found.spec)) return candidate;
+                if (fillTall) {
+                    candidate = new PhoneDisplay(w, s, false, shortSide, longSide, nav, true);
+                    if (candidate.spec().equals(found.spec)) return candidate;
+                }
+                if (fitFoldable) {
+                    candidate = new PhoneDisplay(w, s, false, shortSide, longSide, nav, fillTall, true);
+                    if (candidate.spec().equals(found.spec)) return candidate;
+                    if (fillTall) {
+                        candidate = new PhoneDisplay(w, s, false, shortSide, longSide, nav, false, true);
+                        if (candidate.spec().equals(found.spec)) return candidate;
+                    }
                 }
             }
         }
@@ -251,9 +313,10 @@ final class PhoneDisplay {
      * taller than the available area above the navigation bar.
      */
     AutoFit autoFit() {
-        if (!phoneAspect(shortSide, longSide, fillTall)) return AutoFit.FALLBACK;
+        if (!phoneAspect(shortSide, longSide, fillTall, fitFoldable)) return AutoFit.FALLBACK;
         if (nativeFit()) return AutoFit.NATIVE;
-        if (shortSide > 0 && usableHeight > 0 && width <= shortSide && height <= usableHeight) {
+        if (shortSide > 0 && usableHeight > 0 && width <= shortSide
+                && (height <= usableHeight || (fitFoldable && height - usableHeight <= scale))) {
             return AutoFit.FITS;
         }
         // phoneAspect above already applied the Immersive ceiling, so the smallest width on a

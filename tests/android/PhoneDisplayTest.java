@@ -159,8 +159,9 @@ public final class PhoneDisplayTest {
         if (new PhoneDisplay(360, 3).nativeFit()) throw new AssertionError("no panel, no native fit");
         // ikernel refuses a --phone-display width it does not know, and iOS does not boot: these
         // are the widths kernel/identity.cpp accepts and tests/host/identitytest.cpp checks.
-        if (!java.util.Arrays.equals(PhoneDisplay.WIDTHS, new int[] {320, 346, 360, 390, 406, 460, 520}))
+        if (!java.util.Arrays.equals(PhoneDisplay.WIDTHS, new int[] {320, 346, 360, 390, 406, 460, 520, 612}))
             throw new AssertionError("PhoneDisplay.WIDTHS changed: change kernel/identity.cpp too");
+        pixelFold();
         checkNativeRim();
         PhoneDisplay stock = new PhoneDisplay(390, 3);
         if (stock.effective(java.util.Collections.emptyList()) != null) throw new AssertionError();
@@ -200,6 +201,86 @@ public final class PhoneDisplayTest {
             for (PhoneDisplay p : new PhoneDisplay[]{fast, full})
                 System.out.println(p.mode() + "@" + p.scale);
         }
+    }
+
+    private static void pixelFold() {
+        // Without fitFoldable, both Pixel Fold displays stay on stock 1170x2532@3 (FALLBACK).
+        PhoneDisplay outerOff = new PhoneDisplay(PhoneDisplay.AUTO, 3, false, 1080, 2092);
+        PhoneDisplay innerOff = new PhoneDisplay(PhoneDisplay.AUTO, 3, false, 1840, 2208);
+        if (!outerOff.standard() || outerOff.autoFit() != PhoneDisplay.AutoFit.FALLBACK)
+            throw new AssertionError("outer without fitFoldable " + outerOff.spec());
+        if (!innerOff.standard() || innerOff.autoFit() != PhoneDisplay.AutoFit.FALLBACK)
+            throw new AssertionError("inner without fitFoldable " + innerOff.spec());
+
+        // With fitFoldable enabled, Auto picks native-matching sizes for both displays.
+        PhoneDisplay outerOn = new PhoneDisplay(PhoneDisplay.AUTO, 3, false, 1080, 2092, 0, false, true);
+        if (outerOn.points != 360 || !outerOn.spec().equals("1080x2094@3")
+                || outerOn.autoFit() != PhoneDisplay.AutoFit.FITS)
+            throw new AssertionError("outer with fitFoldable " + outerOn.spec() + " " + outerOn.autoFit());
+        PhoneDisplay innerOn = new PhoneDisplay(PhoneDisplay.AUTO, 3, false, 1840, 2208, 0, false, true);
+        if (innerOn.points != 612 || !innerOn.spec().equals("1836x2202@3")
+                || innerOn.autoFit() != PhoneDisplay.AutoFit.FITS)
+            throw new AssertionError("inner with fitFoldable " + innerOn.spec() + " " + innerOn.autoFit());
+
+        // Auto + Battery Saver (2x) on Pixel Fold displays.
+        PhoneDisplay outer2x = new PhoneDisplay(PhoneDisplay.AUTO, PhoneDisplay.AUTO, true, 1080, 2092, 0, false, true);
+        if (!outer2x.spec().equals("780x1512@2"))
+            throw new AssertionError("outer 2x " + outer2x.spec());
+        PhoneDisplay inner2x = new PhoneDisplay(PhoneDisplay.AUTO, PhoneDisplay.AUTO, true, 1840, 2208, 0, false, true);
+        if (!inner2x.spec().equals("1224x1468@2"))
+            throw new AssertionError("inner 2x " + inner2x.spec());
+
+        // Fixed Pixel Fold presets produce the same geometry regardless of current screen state.
+        PhoneDisplay outerPreset = new PhoneDisplay(PhoneDisplay.PIXEL_FOLD_OUTER, 3, false, 1840, 2208);
+        if (outerPreset.requestedWidth != PhoneDisplay.PIXEL_FOLD_OUTER
+                || outerPreset.points != 360 || !outerPreset.spec().equals("1080x2094@3"))
+            throw new AssertionError("outer preset " + outerPreset.spec());
+        PhoneDisplay outerPreset2x = new PhoneDisplay(PhoneDisplay.PIXEL_FOLD_OUTER, 2);
+        if (!outerPreset2x.spec().equals("720x1396@2"))
+            throw new AssertionError("outer preset 2x " + outerPreset2x.spec());
+        PhoneDisplay innerPreset = new PhoneDisplay(PhoneDisplay.PIXEL_FOLD_INNER, 3, false, 1080, 2092);
+        if (innerPreset.requestedWidth != PhoneDisplay.PIXEL_FOLD_INNER
+                || innerPreset.points != 612 || !innerPreset.spec().equals("1836x2202@3"))
+            throw new AssertionError("inner preset " + innerPreset.spec());
+        PhoneDisplay innerPreset2x = new PhoneDisplay(PhoneDisplay.PIXEL_FOLD_INNER, 2);
+        if (!innerPreset2x.spec().equals("1224x1468@2"))
+            throw new AssertionError("inner preset 2x " + innerPreset2x.spec());
+
+        // iPhone 14 preset stays fixed even when fitFoldable is enabled.
+        PhoneDisplay fixedFold = new PhoneDisplay(PhoneDisplay.IPHONE_14, 3, false, 1840, 2208, 0, false, true);
+        if (fixedFold.requestedWidth != PhoneDisplay.IPHONE_14 || !fixedFold.spec().equals("1170x2532@3"))
+            throw new AssertionError("iPhone 14 preset changed with fitFoldable " + fixedFold.spec());
+
+        // Persistent gesture bar on both displays (63 px).
+        PhoneDisplay outerNav = new PhoneDisplay(PhoneDisplay.AUTO, 3, false, 1080, 2092, 63, false, true);
+        if (!outerNav.spec().equals("1080x2028@3") || outerNav.autoFit() != PhoneDisplay.AutoFit.FITS)
+            throw new AssertionError("outer with nav " + outerNav.spec() + " " + outerNav.autoFit());
+        PhoneDisplay innerNav = new PhoneDisplay(PhoneDisplay.AUTO, 3, false, 1840, 2208, 63, false, true);
+        if (!innerNav.spec().equals("1836x2142@3") || innerNav.autoFit() != PhoneDisplay.AutoFit.FITS)
+            throw new AssertionError("inner with nav " + innerNav.spec() + " " + innerNav.autoFit());
+
+        // Square / below-11:10 panels clamp to 11:10 when fitFoldable is on (mirroring fillTall's ceiling).
+        PhoneDisplay squareAuto = new PhoneDisplay(PhoneDisplay.AUTO, 3, false, 1800, 1800, 0, false, true);
+        if (!squareAuto.spec().equals("1170x1290@3") || squareAuto.autoFit() != PhoneDisplay.AutoFit.FALLBACK)
+            throw new AssertionError("square auto " + squareAuto.spec() + " " + squareAuto.autoFit());
+        PhoneDisplay squareExplicit = new PhoneDisplay(520, 3, false, 1800, 1800, 0, false, true);
+        if (!squareExplicit.spec().equals("1560x1716@3"))
+            throw new AssertionError("square explicit clamp " + squareExplicit.spec());
+
+        // effective() accepts both Pixel Fold presets and fitFoldable overrides.
+        PhoneDisplay stock = new PhoneDisplay(390, 3);
+        for (String spec : new String[]{"1080x2094@3", "720x1396@2", "1836x2202@3", "1224x1468@2"}) {
+            if (!spec.equals(stock.effective(java.util.Arrays.asList("--phone-display", spec)).spec()))
+                throw new AssertionError("effective preset " + spec);
+        }
+        if (!outerNav.effective(java.util.Arrays.asList("--phone-display", outerNav.spec())).spec().equals(outerNav.spec()))
+            throw new AssertionError("effective outer nav");
+        if (!innerNav.effective(java.util.Arrays.asList("--phone-display", innerNav.spec())).spec().equals(innerNav.spec()))
+            throw new AssertionError("effective inner nav");
+
+        // Outer cover camera hole still lines up when using 1080x2094@3 on 1080x2092.
+        String outerHole = PhoneDisplay.cameraHole(1080, 2094, 3, 0, 0, 1080, 2092, 504, 30, 576, 102);
+        if (outerHole == null) throw new AssertionError("outer cover camera hole dropped");
     }
 
     private static void checkNativeRim() {
