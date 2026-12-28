@@ -324,6 +324,28 @@ final class Kernel {
                 cmd.add(islandMode);
             }
         }
+        if (device == Device.DUO && DuoDisplay.isPixelFold(c)) {
+            // A Pixel Fold (gen 1) is nowhere near the Duo's own panels (DuoTurns): serving
+            // them would letterbox every screen. Draw at the host's own geometry instead,
+            // the fork's Pixel Fold presets, so the Duo fills the panel with no black bars:
+            // the outer panel as --phone-display (the main panel, as on the phone) and the
+            // inner one as --panel2, both stored portrait as the Duo's own panels are. The
+            // firmware identity stays the Duo's (fwprep's identity, arm64e_x1); only the
+            // sizes iOS draws change. On the CPU the lighter 2x presets, as on the phone.
+            // A --phone-display, --panel or --panel2 in ikernel.args wins over these.
+            android.content.SharedPreferences prefs = c.getSharedPreferences(PhoneDisplay.PREFS, Context.MODE_PRIVATE);
+            int quality = cpuDisplay ? 2 : prefs.getInt(PhoneDisplay.SCALE, 3);
+            PhoneDisplay outer = new PhoneDisplay(PhoneDisplay.PIXEL_FOLD_OUTER, quality);
+            PhoneDisplay inner = new PhoneDisplay(PhoneDisplay.PIXEL_FOLD_INNER, quality);
+            if (!PhoneDisplay.overrides(extra) && !PhoneDisplay.panel(extra)) {
+                cmd.add("--phone-display");
+                cmd.add(outer.spec());
+            }
+            if (!extra.contains("--panel2")) {
+                cmd.add("--panel2");
+                cmd.add(inner.width + "x" + inner.height);
+            }
+        }
         if (cpuDisplay) {
             // Drawn on the CPU there are no GPU options, --refresh included: at most ikernel's
             // default 60, whatever the screen allows, or Settings' refresh rate where lower.

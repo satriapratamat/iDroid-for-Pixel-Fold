@@ -252,7 +252,8 @@ final class Gpu {
                 } else if (drawn != null) {
                     Collections.addAll(cmd, "--mode", drawn.mode());
                 } else if (device == Device.DUO) {
-                    Collections.addAll(cmd, "--mode", DuoDisplay.OUTER[0] + "x" + DuoDisplay.OUTER[1]);
+                    int[] outer = DuoDisplay.outerPanel(c);
+                    Collections.addAll(cmd, "--mode", outer[0] + "x" + outer[1]);
                 } else if (device != Device.WATCH) {
                     int[] panel = panel(home);
                     if (panel != null)

@@ -994,7 +994,8 @@ final class PanelView extends SurfaceView implements SurfaceHolder.Callback, Pan
             // A guest height rounded to an even point can leave a hairline at either edge.
             // Display fill also stretches to fill the active display when folding or unfolding live.
             // An iPhone Duo's panels keep their own sizes, within a percent of the foldable's
-            // screens' shapes: they fill them too.
+            // screens' shapes: they fill them too. On a Pixel Fold (gen 1) the panels are the
+            // host's own instead (DuoTurns), for the same reason: they fill it too.
             w = width;
             h = height;
         }
