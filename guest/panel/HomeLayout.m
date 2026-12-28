@@ -176,23 +176,45 @@ static const double kSplitCrop = 148;     // points Fill crops from the inner pi
 static const double kSplitIconScale = 0.85;  // icons and widgets, of the stock Duo size
 static const unsigned long kSplitColumns = 4, kSplitRows = 4;
 
-static BOOL innerScreen(void) {
-  id main = get((id)NSClassFromString(@"UIScreen"), "mainScreen");
-  if (!main) return NO;
-  struct Edges b = SEND(struct Edges)(main, sel("bounds"));  // x, y, width, height
-  double width = b.bottom < b.right ? b.bottom : b.right, height = b.bottom < b.right ? b.right : b.bottom;
-  return width == 669 && height == 951;
+// Why the inner panel is identified from the layout's own configuration, not
+// from [UIScreen mainScreen]: the kernel answers IsMainDisplay only for disp0
+// (kernel/iokit.cpp, selector 18: oscal[0] = display == 0), and disp0 is the
+// Duo's outer panel (466 x 678 pt). So mainScreen's bounds are the outer
+// panel's on every boot, folded or unfolded, and a gate on mainScreen being
+// 669 x 951 can never be true — that is why 0.13.4 never split on hardware,
+// even with Fill on and a restart: layoutHere() was called for the inner
+// panel, but innerScreen() still read the outer panel. The provider this
+// layout belongs to is per-display (its screenType is that display's), and
+// the configuration built from it carries that display's own list size, so
+// the inner panel is the one whose list size is 669 x 951. StatusBar.m's
+// duoProvider does the same thing, per screen, for the same reason.
+static BOOL isInnerConfig(id config) {
+  struct Size list = listSize(config);
+  double lo = list.width < list.height ? list.width : list.height;
+  double hi = list.width < list.height ? list.height : list.width;
+  return lo == 669 && hi == 951;
 }
 
 static BOOL isRoot(id location) {
   static id *root = NULL;
   if (!root) root = dlsym(RTLD_DEFAULT, "SBIconLocationRoot");
-  return root && location == *root;
+  if (root && location == *root) return YES;
+  // The location is an NSString constant. If dlsym did not find the symbol
+  // (it is not exported from SpringBoardHome on this firmware), the value
+  // still names the root location, so match the string as well. Either check
+  // passing is enough; neither changes what a non-root location is.
+  if (location && SEND(BOOL, id)(location, sel("isKindOfClass:"), (id)NSClassFromString(@"NSString"))) {
+    if (SEND(BOOL, id)(location, sel("isEqualToString:"), (id)@"SBIconLocationRoot")) return YES;
+    if (SEND(BOOL, id)(location, sel("isEqualToString:"), (id)@"root")) return YES;
+  }
+  return NO;
 }
 
-static id splitConfiguration(unsigned long type, unsigned long options, id location) {
-  id config = configuration(type, options, location);
-  if (!config) return nil;
+// Mutates an already-built configuration into the split one, or Nil where
+// it is not the inner panel's. The caller builds the configuration from the
+// layout provider's own screenType, so the check is per display.
+static id splitConfiguration(id config) {
+  if (!config || !isInnerConfig(config)) return nil;
   // Scale the icons and widgets down: every grid size class, stock size times 0.85.
   for (int i = 0; i < COUNT(gridSizes); ++i) {
     id *name = dlsym(RTLD_DEFAULT, gridSizes[i]);
@@ -222,14 +244,15 @@ static id splitConfiguration(unsigned long type, unsigned long options, id locat
 
 static id layoutHere(id self, SEL cmd, id location) {
   id layout = originalLayout(self, cmd, location);
-  if (split && layout && innerScreen() && isRoot(location)) {
-    id config = splitConfiguration(SEND(unsigned long)(self, sel("screenType")),
-                                   SEND(unsigned long)(self, sel("layoutOptions")), location);
+  if (split && layout && isRoot(location)) {
+    id config = splitConfiguration(configuration(SEND(unsigned long)(self, sel("screenType")),
+                                                 SEND(unsigned long)(self, sel("layoutOptions")), location));
     if (config) {
       id made = SEND(id, id)(get((id)object_getClass(layout), "alloc"), sel("initWithLayoutConfiguration:"), config);
       return get(made, "autorelease");
     }
-    // A split configuration that could not be built leaves the stock Duo layout.
+    // A split configuration that could not be built, or a panel that is not
+    // the inner one, leaves the stock Duo layout.
   }
   if (below < 0 || !layout || SEND(unsigned long)(self, sel("screenType")) != phones[below].type) return layout;
   id config = blended(SEND(unsigned long)(self, sel("layoutOptions")), location);
