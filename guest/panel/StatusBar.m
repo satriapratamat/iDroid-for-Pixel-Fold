@@ -23,6 +23,7 @@ static Class (*originalProvider)(id, SEL, id, id);
 static struct Box (*originalNotch)(id, SEL);
 static double (*originalLeading)(id, SEL), (*originalTrailing)(id, SEL);
 static Class split, islandBar;
+static Class duoCover, duoInner;  // an iPhone Duo's own status-bar providers, where they exist
 static bool besideIsland;
 static double across;  // points across a screen without a type of its own; 0: it has one
 static double line;    // the camera hole's centre, or 0
@@ -43,12 +44,33 @@ static bool hasIsland(void) {
   return answer && answer(@"DeviceSupportsDynamicIsland");
 }
 
+// An iPhone Duo's own status bar is a vertical column on the right, with a round
+// 47-point battery under the time — not the iPhone's horizontal bar with a
+// rectangular battery pill. Introspected in SpringBoard on iOS 27.1 (Xcode 27.1):
+// the cover's provider is STUIStatusBarVisualProvider_AxisAlignableSplitV68Cover
+// (V68 is the Duo), the inner's STUIStatusBarVisualProvider_AxisAlignableSplit2007
+// (2007 is the inner panel's width in pixels). Where SpringBoard's own choice
+// answers Nil for a Duo panel, give it the Duo's own provider for that screen's
+// size instead of the iPhone's Split1170_Wide. A provider that is not in this
+// firmware answers Nil from objc_lookUpClass and the old fallback still applies.
+static Class duoProvider(id screen) {
+  struct Box r = ((struct Box (*)(id, SEL))objc_msgSend)(screen, sel_registerName("bounds"));
+  double w = r.width, h = r.height;
+  if ((w == 466 && h == 678) || (w == 678 && h == 466)) return duoCover;
+  if ((w == 669 && h == 951) || (w == 951 && h == 669)) return duoInner;
+  return Nil;
+}
+
 static Class provider(id self, SEL cmd, id screen, id info) {
   besideIsland = line > 0 && islandBar && hasIsland();
   if (besideIsland) return ourProvider(screen), islandBar;
   // An iPhone's own notch is not level with the hole.
   if (line > 0 && !hasIsland()) return ourProvider(screen);
-  return originalProvider(self, cmd, screen, info) ?: ourProvider(screen);
+  Class stock = originalProvider(self, cmd, screen, info);
+  if (stock) return stock;
+  Class duo = duoProvider(screen);
+  if (duo) return duo;
+  return ourProvider(screen);
 }
 
 // The items are centred 7.74 points above the bottom of the notch.
@@ -167,6 +189,8 @@ static void *replace(Class cls, const char *name, void *with) {
 __attribute__((constructor)) static void installStatusBar(void) {
   Class fixed = objc_lookUpClass("STUIStatusBarVisualProvider_FixedSplit");
   split = objc_lookUpClass("STUIStatusBarVisualProvider_Split1170_Wide");
+  duoCover = objc_lookUpClass("STUIStatusBarVisualProvider_AxisAlignableSplitV68Cover");
+  duoInner = objc_lookUpClass("STUIStatusBarVisualProvider_AxisAlignableSplit2007");
   const char *select = "visualProviderSubclassForScreen:visualProviderInfo:";
   if (!fixed || !split || !returns(object_getClass(fixed), select, "#32@0:8@16@24") ||
       !returns(fixed, "notchRect", "{CGRect={CGPoint=dd}{CGSize=dd}}16@0:8") ||
