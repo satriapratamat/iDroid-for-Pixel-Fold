@@ -78,6 +78,100 @@ scripts/build-apk.sh
 > builds use your local keystore; if you distribute a modified build, change the app name,
 > package name, and icon as required by [TRADEMARKS.md](../TRADEMARKS.md).
 
+## Signing a fork's builds
+
+Android only installs an APK over an installed app when both are signed with the
+**same key** (and the new build's version code is not lower). The workflow
+(`.github/workflows/apk.yml`, "Signing key") restores the repository secret
+`ANDROID_KEYSTORE` — a base64-encoded `build/debug.keystore` — before
+`scripts/build-apk.sh` runs, so a build signed with it installs over the last one.
+Secrets are **not** copied when a repository is forked, so a fork has no such secret
+until its owner adds one. Without it, `scripts/build-apk.sh` makes a fresh keystore
+for the run (`keytool -genkeypair`, a new random keypair every CI run), and that APK
+cannot be installed over the previous build: Android rejects it
+(`INSTALL_FAILED_UPDATE_INCOMPATIBLE`), and the only way forward is uninstalling
+first — which wipes `/data/data/dev.idroid.panel/files/`, including the installed
+firmware and the downloaded firmware members, so the next install downloads ~12 GB
+again. `adb install -r` does not help: it keeps data on a reinstall, but the
+signature check still applies. The version code is not the cause here: it is
+`git rev-list --count HEAD`, which only grows on `main`.
+
+To make a fork's builds install over each other, do this once:
+
+1. Make one keystore, on a computer (or in Termux — the same command
+   `scripts/build-apk.sh` uses, so the passwords and alias already match it):
+
+   ```sh
+   keytool -genkeypair -keystore debug.keystore -storepass android -keypass android \
+     -alias debug -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=iDroid debug"
+   ```
+
+   Keep a backup of this file somewhere safe (a password manager, an encrypted
+   backup). If it is lost or the secret is deleted, no future build can be signed
+   with the same key, and the app has to be uninstalled once more. Never commit
+   the keystore itself to the repository, and never post its contents anywhere
+   public: anyone with it can sign an app as yours.
+
+2. Encode it and add it as a repository secret in the fork: GitHub →
+   **Settings → Secrets and variables → Actions → New repository secret**,
+   name `ANDROID_KEYSTORE`, value the base64 of the file, on one line:
+
+   ```sh
+   base64 -w0 debug.keystore    # Linux / Termux; on macOS: base64 debug.keystore | tr -d '\n'
+   ```
+
+3. Re-run the APK workflow on `main`. The "Signing key" step now restores the
+   secret, `signed=true`, and the beta job publishes again.
+
+One last uninstall is still unavoidable: the app already on the phone was signed
+with an ephemeral key made for a past CI run, and that private key is gone with
+the runner — no future build can be signed with it. So uninstall once, install
+the first build signed with the new key, and from then on every build installs
+over the last one. Before that uninstall, save the full IPSWs locally (below):
+after it, the firmware can be installed from the saved files instead of being
+downloaded again.
+
+## Installing from a local IPSW
+
+The app normally downloads only the firmware members it needs, by HTTP range
+(`Device.java`: iPhone 14 downloads 10,813,543,753 bytes, iPhone Duo 11,945,452,258),
+and keeps them in `files/firmware/` / `files/duo/firmware/` after install. Those
+are wiped by an uninstall, because they live in the app's private directory.
+A full IPSW kept in shared storage (Downloads) survives an uninstall, and the
+setup guide can install from it — that is the insurance against the download
+happening again:
+
+| Device | IPSW | Size |
+| --- | --- | --- |
+| iPhone 14 (`iPhone14,7`), iOS 27.2.1 build 24B156 | `https://updates.cdn-apple.com/2026FallFCS/c88fcdd7-5c0b-4f57-81f3-42fc081327fc/iPhone14,7_27.2.1_24B156_Restore.ipsw` | 11,435,790,353 bytes (~11.4 GB) |
+| iPhone Duo (`iPhone19,4`), iOS 27.2.1 build 24B91034 | `https://updates.cdn-apple.com/2026FallFCS/a553d457-a2b6-4b9d-86f9-2f9d67631fd6/iPhone19,4_27.2.1_24B91034_Restore.ipsw` | 13,445,557,143 bytes (~13.4 GB) |
+
+Together that is 24,881,347,496 bytes (~24.9 GB). Download them to Downloads
+— in a browser, or in Termux after `termux-setup-storage`:
+
+```sh
+curl -L -C - -o ~/storage/downloads/iPhone14,7_27.2.1_24B156_Restore.ipsw \
+  "https://updates.cdn-apple.com/2026FallFCS/c88fcdd7-5c0b-4f57-81f3-42fc081327fc/iPhone14,7_27.2.1_24B156_Restore.ipsw"
+curl -L -C - -o ~/storage/downloads/iPhone19,4_27.2.1_24B91034_Restore.ipsw \
+  "https://updates.cdn-apple.com/2026FallFCS/a553d457-a2b6-4b9d-86f9-2f9d67631fd6/iPhone19,4_27.2.1_24B91034_Restore.ipsw"
+ls -l ~/storage/downloads/*.ipsw   # sizes must match the table above, exactly
+```
+
+`-C -` resumes an interrupted download. Check there is room first: the two
+files take ~24.9 GB, and installing from one still needs free storage on top
+(`Setup.storageNeededLocal`: ~39.2 GB free for iPhone 14, ~43.1 GB for Duo,
+because the root is unpacked beside the IPSW, which is read in place and never
+copied in).
+
+To use one, on a fresh install — no firmware installed, nothing downloaded,
+nothing partially downloaded (that is when the guide offers it; if a download
+is already there, delete it first) — in the setup guide's firmware step tap
+**Open local IPSW**, pick the file, and the install runs from it
+(`SetupActivity.java`, `FirmwareInstall.java` `-local-ipsw`: the file must be
+seekable, and small Apple key requests may still be needed). A new firmware
+version needs that version's IPSW instead; the saved 27.2.1 files cannot
+install 27.3.1.
+
 ## Deploying from a computer (`scripts/demo.sh`)
 
 ```sh

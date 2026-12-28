@@ -24,6 +24,11 @@
 # Signing: the repository secret ANDROID_KEYSTORE (build/debug.keystore, base64) signs with the
 # project's key, so a build installs over the last one. Without it (pull requests from forks)
 # a key made for the run signs it; neither a tag nor the beta is released that way.
+# A fork has no such secret of its own (secrets are not copied when a repository is forked),
+# so a fork's build of main fails here until its owner adds one: see
+# docs/building.md, "Signing a fork's builds". That failure is deliberate — a build signed
+# with a key made for the run installs over nothing, and the next build needs the app
+# uninstalled first, which wipes the installed firmware with it.
 name: APK
 
 on:
@@ -329,6 +334,8 @@ jobs:
             echo "signed=true" >> "$GITHUB_OUTPUT"
           elif [[ "$GITHUB_REF" == refs/tags/* ]]; then
             echo "::error::a release needs the project's key (secret ANDROID_KEYSTORE)"; exit 1
+          elif [[ "$GITHUB_REF" == refs/heads/main ]]; then
+            echo "::error::a build of main needs the fork's key (secret ANDROID_KEYSTORE): without it the APK is signed with a key made for this run and cannot be installed over the last build — see docs/building.md, 'Signing a fork's builds'"; exit 1
           else
             echo "::warning::no ANDROID_KEYSTORE secret: signed with a key made for this run"
           fi
