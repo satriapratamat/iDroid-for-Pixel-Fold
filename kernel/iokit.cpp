@@ -1278,7 +1278,9 @@ void set_prop(Value& dict, const char* key, Value val) {
 }
 
 void sync_display_timing() {
-  if (!g_panel_width && !g_panel_height && hostlink::g_refresh_hz <= 0) return;
+  if (!g_panel_width && !g_panel_height && !g_panel2_width && !g_panel2_height &&
+      hostlink::g_refresh_hz <= 0)
+    return;
   auto find_mut = [](Value& dict, const char* key) -> Value* {
     if (dict.t != Value::kDict) return nullptr;
     for (auto& kv : dict.dict)

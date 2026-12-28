@@ -1074,7 +1074,14 @@ final class PanelView extends SurfaceView implements SurfaceHolder.Callback, Pan
                 b = Math.min(height, b);
             }
             // Readers must see the transform and its fitted rectangle together.
-            if (panel != duoPanel) otherPanelSince = 0;
+            // Compare the Duo's panel by value, not by reference: DuoDisplay.shown()
+            // allocates a new int[] on every call, so a reference compare is true on
+            // every layout pass and otherPanelSince is reset to 0 every time, and the
+            // grace period in ofThisScreen() can never accrue. (From tiann/iDroid#2456,
+            // as ported in Satria's patch; the null cases are a non-Duo, whose panel is
+            // null, and the first layout, whose duoPanel is null.)
+            if (panel == null || duoPanel == null || panel[0] != duoPanel[0] || panel[1] != duoPanel[1])
+                otherPanelSince = 0;
             duoPanel = panel;
             quarterTurns = q;
             toldTurns = deviceTurns;
