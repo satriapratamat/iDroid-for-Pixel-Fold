@@ -154,13 +154,31 @@ static id blended(unsigned long options, id location) {
 //   * the grid is 4 portrait columns by 4 portrait rows: 4 icons down the host's
 //     height, 4 across its width, and the dock as its own column on the host's right
 //     makes 5 across in all (4 for the app grid, 1 for the dock), as asked;
-//   * icons and widgets are scaled to 0.85 of the stock Duo size, so 4 columns fit
-//     the right half comfortably without colliding. The stock size is read from the
-//     configuration itself, never assumed: each grid size class's icon image info is
-//     multiplied by 0.85 and rounded to whole points, as blended() rounds the default
-//     class, so the icon cache still finds them. Widget frames are built from those
-//     grid size classes, so they shrink by the same factor; the content inside a
-//     widget is drawn by its extension at the new frame size.
+//   * icons and widgets are scaled to 0.72 of the stock Duo size (Satria's
+//     25-30% downscale: a 60 pt icon becomes 43 pt), so 4 columns fit the
+//     right half comfortably without colliding. The stock size is read from
+//     the configuration itself, never assumed: each grid size class's icon
+//     image info is multiplied by 0.72 and rounded to whole points, as
+//     blended() rounds the default class, so the icon cache still finds
+//     them. Widget frames are built from those grid size classes — a widget
+//     is a number of icon cells, so its frame shrinks with them (there is
+//     no separate widget-size selector in this configuration; the widget
+//     content margins below are scaled by the same factor so the content
+//     inside stays inside the smaller frame); the content inside a widget
+//     is drawn by its extension at the new frame size.
+//   * the widget zone stays inside the left half: with 4 rows over the
+//     803 pt visible height the row pitch is about 201 pt, so a 2-row
+//     widget spans about 402 pt of the 951 pt width — 42%, under the 45%
+//     cap (428 pt) — starting at the visible edge (portrait top + 148),
+//     i.e. the host's left edge. A 4-row (large) widget is wider than the
+//     cap by construction; that is a user-arrangement limit, not a wall
+//     this configuration can build, because the layout cannot move
+//     individual widgets.
+//   * the dock pill is narrowed by the same factor: its height, corner
+//     radius and background/list insets are all scaled 0.72, and its icons
+//     are the grid's default class, so they are 43 pt too — 4-5 compact
+//     icons fit inside the pill's border, which stays on the host's right
+//     edge (portrait bottom), untouched in position.
 //
 // What this cannot do, by design: it moves no individual icon or widget. SpringBoard
 // reflows the icons in their existing order into the new 4 x 4 grid, so widgets that
@@ -173,8 +191,14 @@ static id blended(unsigned long options, id location) {
 // selector in this firmware to move them; they stay whole at the host's right edge,
 // which is the point of cropping the left only.
 static const double kSplitCrop = 148;     // points Fill crops from the inner picture's left
-static const double kSplitIconScale = 0.85;  // icons and widgets, of the stock Duo size
+static const double kSplitIconScale = 0.72;  // icons, widgets and dock, of the stock Duo size
 static const unsigned long kSplitColumns = 4, kSplitRows = 4;
+
+// Every edge of an inset/margin scaled by the same factor, so padding stays
+// proportional to the smaller icons instead of eating the saved space.
+static struct Edges scaledEdges(struct Edges e, double f) {
+  return (struct Edges){e.top * f, e.left * f, e.bottom * f, e.right * f};
+}
 
 // Why the inner panel is identified from the layout's own configuration, not
 // from [UIScreen mainScreen]: the kernel answers IsMainDisplay only for disp0
@@ -215,7 +239,7 @@ static BOOL isRoot(id location) {
 // layout provider's own screenType, so the check is per display.
 static id splitConfiguration(id config) {
   if (!config || !isInnerConfig(config)) return nil;
-  // Scale the icons and widgets down: every grid size class, stock size times 0.85.
+  // Scale the icons and widgets down: every grid size class, stock size times 0.72.
   for (int i = 0; i < COUNT(gridSizes); ++i) {
     id *name = dlsym(RTLD_DEFAULT, gridSizes[i]);
     if (!name) continue;
@@ -225,6 +249,30 @@ static id splitConfiguration(id config) {
                            __builtin_round(x.size.height * kSplitIconScale)};
     x.radius *= kSplitIconScale;
     SEND(void, struct Image, id)(config, sel("setIconImageInfo:forGridSizeClass:"), x, *name);
+  }
+  // Widget frames are a number of icon cells, so they follow the icon scale
+  // above; scale the widget margins and additional insets by the same factor
+  // so widget content stays inside its smaller frame and inside the left
+  // half, starting at the visible edge (the layout inset below).
+  SEND(void, struct Edges)(config, sel("setWidgetContentMargins:"),
+      scaledEdges(SEND(struct Edges)(config, sel("widgetContentMargins")), kSplitIconScale));
+  SEND(void, struct Edges)(config, sel("setPortraitAdditionalWidgetLayoutInsets:"),
+      scaledEdges(SEND(struct Edges)(config, sel("portraitAdditionalWidgetLayoutInsets")), kSplitIconScale));
+  // Narrow the dock pill by the same factor, without moving it: it stays on
+  // the portrait bottom edge (the host's right edge). Its icons are the
+  // grid's default class, scaled above, so 4-5 compact icons fit inside the
+  // smaller pill. These setters are the ones installHomeLayout() already
+  // verifies on SBHRootFolderVisualConfiguration, as blended() uses them.
+  id root = get(config, "rootFolderVisualConfiguration");
+  if (root) {
+    SEND(void, double)(root, sel("setDockViewHeight:"),
+        SEND(double)(root, sel("dockViewHeight")) * kSplitIconScale);
+    SEND(void, double)(root, sel("setDockBackgroundViewCornerRadius:"),
+        SEND(double)(root, sel("dockBackgroundViewCornerRadius")) * kSplitIconScale);
+    SEND(void, struct Edges)(root, sel("setDockBackgroundViewInsets:"),
+        scaledEdges(SEND(struct Edges)(root, sel("dockBackgroundViewInsets")), kSplitIconScale));
+    SEND(void, struct Edges)(root, sel("setDockListViewInsets:"),
+        scaledEdges(SEND(struct Edges)(root, sel("dockListViewInsets")), kSplitIconScale));
   }
   SEND(void, unsigned long)(config, sel("setNumberOfPortraitColumns:"), kSplitColumns);
   SEND(void, unsigned long)(config, sel("setNumberOfPortraitRows:"), kSplitRows);
