@@ -153,6 +153,7 @@ uint32_t panel_height(int display) {
   if (display == 0) return kPanelHeight;
   return g_panel2_height ? g_panel2_height : identity::get().panel2_height;
 }
+int display_of(int node);
 
 // ---- values (OSObject trees) ---------------------------------------------------------------
 
@@ -1227,12 +1228,17 @@ void sync_display_timing() {
       if (kv.first == key) return &kv.second;
     return nullptr;
   };
-  const uint32_t w = kPanelWidth;
-  const uint32_t h = kPanelHeight;
-  const uint32_t ppi = kPanelPpi ? kPanelPpi : 227;
   const uint32_t hz = hostlink::g_refresh_hz > 0 ? static_cast<uint32_t>(hostlink::g_refresh_hz) : 0;
-  for (auto& n : g_nodes) {
+  for (size_t ni = 0; ni < g_nodes.size(); ++ni) {
+    auto& n = g_nodes[ni];
     if (n.cls != "IOMobileFramebufferShim") continue;
+    // Each shim's timings and transform are its own display's, not the main panel's:
+    // a Duo's second panel (dispsec, --panel2) used to be told the main panel's size,
+    // so SpringBoard laid the inner screen out for the outer panel's shape.
+    const int display = display_of(static_cast<int>(ni));
+    const uint32_t w = panel_width(display);
+    const uint32_t h = panel_height(display);
+    const uint32_t ppi = kPanelPpi ? kPanelPpi : 227;
     if (hz) {
       // Refresh attributes are intervals, not Hz: 32.32 seconds and guest Mach ticks.
       // Publish them even on the phone, whose shim has no TimingElements. The virtual
@@ -1251,7 +1257,7 @@ void sync_display_timing() {
     Value* timings = find_mut(n.props, "TimingElements");
     if (!timings || timings->t != Value::kArray || timings->arr.empty()) continue;
     Value& elem = timings->arr[0];
-    if (g_panel_width && g_panel_height) {
+    if (w && h) {
       if (Value* ha = find_mut(elem, "HorizontalAttributes")) {
         set_prop(*ha, "Active", make_num(w, 32));
         set_prop(*ha, "Total", make_num(w + 80, 32));
