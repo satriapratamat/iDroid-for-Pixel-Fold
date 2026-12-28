@@ -22,7 +22,7 @@ Signed-off-by: tiiime <kjxstar@gmail.com>
  1 file changed, 52 insertions(+), 4 deletions(-)
 
 diff --git a/crates/metal2vulkan-runtime/src/texture.rs b/crates/metal2vulkan-runtime/src/texture.rs
-index bee930ee11b4e94eeede600127158392f7a6f355..206688a5cc0b20aa7a4208c481a0b4892bcb6c7f 100644
+index f6c94f03b1ed60852a98a633f1946c3196e11790..f4c7bb5a24f3e2c3af961417841d8f0ed0f9d5f8 100644
 --- a/crates/metal2vulkan-runtime/src/texture.rs
 +++ b/crates/metal2vulkan-runtime/src/texture.rs
 @@ -2323,7 +2323,31 @@ impl Device {
@@ -90,7 +90,7 @@ index bee930ee11b4e94eeede600127158392f7a6f355..206688a5cc0b20aa7a4208c481a0b489
          Ok(Source::Heap(block, heap, offset))
      }
  
-@@ -7285,8 +7323,8 @@ enum Source<'a> {
+@@ -7331,8 +7369,8 @@ enum Source<'a> {
      /// A block, a heap's range of it, and the texture's offset in the heap.
      Heap(Arc<Block>, HeapRange, u64),
      /// A heap's block and range, for an image of its own in device memory: a Shared heap's where
@@ -101,7 +101,7 @@ index bee930ee11b4e94eeede600127158392f7a6f355..206688a5cc0b20aa7a4208c481a0b489
      HeapOwn(Arc<Block>, HeapRange),
      /// A buffer, the texture's offset in it, its rows' pitch, and what the making does where the
      /// device's linear image does not take it.
-@@ -7417,6 +7455,16 @@ fn heap_fit(
+@@ -7463,6 +7501,16 @@ fn heap_fit(
      })
  }
  
