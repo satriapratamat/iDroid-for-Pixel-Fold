@@ -3,6 +3,7 @@
 #import <objc/message.h>
 #import <objc/runtime.h>
 #include <dlfcn.h>
+#include <stdlib.h>
 #include <string.h>
 
 // SpringBoard keeps a layout of the Home Screen, the dock and the App Library for each iPhone's
@@ -24,6 +25,7 @@ static struct Size screen;  // in points, upright
 static double pixels;       // of one point
 static int below = -1;      // the phone to start from; -1: a screen SpringBoard knows
 static BOOL known;          // the values above are set
+static BOOL split;          // IDROID_DUO_SPLIT=1: the Duo split layout, below
 static id (*originalInit)(id, SEL, unsigned long, unsigned long);
 static id (*originalLayout)(id, SEL, id);
 
@@ -134,8 +136,101 @@ static id blended(unsigned long options, id location) {
   return a;
 }
 
+// The Duo split layout (IDROID_DUO_SPLIT=1, Fill screen on, unfolded inner panel only).
+//
+// The inner panel as SpringBoard sees it is 669 x 951 points, stored portrait and shown
+// a quarter turn on the host (device-tree display-rotation 270), so the configuration's
+// portrait axes map onto the host's landscape ones swapped: portrait rows run across the
+// host's width, portrait columns run down its height. The host's left edge — the edge
+// Fill crops, 148 points on a Pixel Fold — is the portrait top edge, and the host's
+// right edge, with the dock, the vertical status column and Search, is the portrait
+// bottom edge, which Fill never crops. So, in the configuration's own axes:
+//
+//   * the list starts 148 points down from the portrait top, i.e. at the visible edge
+//     under Fill, and its height for spacing is 148 points shorter (803, not 951);
+//   * widgets, which are the first items in the list, flow in the portrait-top part
+//     of the list — the host's left half, 148 to about 475 points across;
+//   * app icons flow after them, in the portrait-bottom part — the host's right half;
+//   * the grid is 4 portrait columns by 4 portrait rows: 4 icons down the host's
+//     height, 4 across its width, and the dock as its own column on the host's right
+//     makes 5 across in all (4 for the app grid, 1 for the dock), as asked;
+//   * icons and widgets are scaled to 0.85 of the stock Duo size, so 4 columns fit
+//     the right half comfortably without colliding. The stock size is read from the
+//     configuration itself, never assumed: each grid size class's icon image info is
+//     multiplied by 0.85 and rounded to whole points, as blended() rounds the default
+//     class, so the icon cache still finds them. Widget frames are built from those
+//     grid size classes, so they shrink by the same factor; the content inside a
+//     widget is drawn by its extension at the new frame size.
+//
+// What this cannot do, by design: it moves no individual icon or widget. SpringBoard
+// reflows the icons in their existing order into the new 4 x 4 grid, so widgets that
+// are already at the top of page 1 land in the left half, and any widget placed
+// further down the list stays where its order puts it until the user drags it to the
+// top (long-press, drag). The App Library, folders and the folded outer panel keep
+// the stock Duo layout: the split is applied to the root location on the inner panel
+// only. The dock, the vertical status column and Search are not moved — their place
+// comes from Apple's own provider and root-folder configuration, and there is no
+// selector in this firmware to move them; they stay whole at the host's right edge,
+// which is the point of cropping the left only.
+static const double kSplitCrop = 148;     // points Fill crops from the inner picture's left
+static const double kSplitIconScale = 0.85;  // icons and widgets, of the stock Duo size
+static const unsigned long kSplitColumns = 4, kSplitRows = 4;
+
+static BOOL innerScreen(void) {
+  id main = get((id)NSClassFromString(@"UIScreen"), "mainScreen");
+  if (!main) return NO;
+  struct Edges b = SEND(struct Edges)(main, sel("bounds"));  // x, y, width, height
+  double width = b.bottom < b.right ? b.bottom : b.right, height = b.bottom < b.right ? b.right : b.bottom;
+  return width == 669 && height == 951;
+}
+
+static BOOL isRoot(id location) {
+  static id *root = NULL;
+  if (!root) root = dlsym(RTLD_DEFAULT, "SBIconLocationRoot");
+  return root && location == *root;
+}
+
+static id splitConfiguration(unsigned long type, unsigned long options, id location) {
+  id config = configuration(type, options, location);
+  if (!config) return nil;
+  // Scale the icons and widgets down: every grid size class, stock size times 0.85.
+  for (int i = 0; i < COUNT(gridSizes); ++i) {
+    id *name = dlsym(RTLD_DEFAULT, gridSizes[i]);
+    if (!name) continue;
+    struct Image x = SEND(struct Image, id)(config, sel("iconImageInfoForGridSizeClass:"), *name);
+    if (!(x.size.width > 0) || !(x.size.height > 0)) continue;
+    x.size = (struct Size){__builtin_round(x.size.width * kSplitIconScale),
+                           __builtin_round(x.size.height * kSplitIconScale)};
+    x.radius *= kSplitIconScale;
+    SEND(void, struct Image, id)(config, sel("setIconImageInfo:forGridSizeClass:"), x, *name);
+  }
+  SEND(void, unsigned long)(config, sel("setNumberOfPortraitColumns:"), kSplitColumns);
+  SEND(void, unsigned long)(config, sel("setNumberOfPortraitRows:"), kSplitRows);
+  // The list starts at the visible edge under Fill, not under the cropped 148 points.
+  // The widget insets are additional to these, so they are left as they are: widgets
+  // start at the same visible edge as the icons.
+  struct Edges in = SEND(struct Edges)(config, sel("portraitLayoutInsets"));
+  in.top += kSplitCrop;
+  SEND(void, struct Edges)(config, sel("setPortraitLayoutInsets:"), in);
+  struct Size list = listSize(config);
+  if (list.height > kSplitCrop) {
+    list.height -= kSplitCrop;
+    SEND(void, struct Size)(config, sel("setPortraitListSizeForIconSpacingCalculation:"), list);
+  }
+  return config;
+}
+
 static id layoutHere(id self, SEL cmd, id location) {
   id layout = originalLayout(self, cmd, location);
+  if (split && layout && innerScreen() && isRoot(location)) {
+    id config = splitConfiguration(SEND(unsigned long)(self, sel("screenType")),
+                                   SEND(unsigned long)(self, sel("layoutOptions")), location);
+    if (config) {
+      id made = SEND(id, id)(get((id)object_getClass(layout), "alloc"), sel("initWithLayoutConfiguration:"), config);
+      return get(made, "autorelease");
+    }
+    // A split configuration that could not be built leaves the stock Duo layout.
+  }
   if (below < 0 || !layout || SEND(unsigned long)(self, sel("screenType")) != phones[below].type) return layout;
   id config = blended(SEND(unsigned long)(self, sel("layoutOptions")), location);
   if (!config) return layout;
@@ -169,6 +264,12 @@ static BOOL settable(const char *name, const struct Field *field, int count) {
 
 __attribute__((constructor)) static void installHomeLayout(void) {
   @autoreleasepool {
+    // The split layout is delivered by the app at boot (Kernel, IDROID_DUO_SPLIT):
+    // a Duo with Fill screen on. The dylib reads its environment at SpringBoard
+    // start, so turning Fill on or off takes full effect at the next iOS boot, not
+    // live; the picture itself still fills or fits live, as PanelView does today.
+    const char *env = getenv("IDROID_DUO_SPLIT");
+    split = env && !strcmp(env, "1");
     Class provider = NSClassFromString(@"SBHDefaultIconListLayoutProvider");
     Method init = class_getInstanceMethod(provider, sel("initWithScreenType:layoutOptions:"));
     Method make = class_getInstanceMethod(provider, sel("makeLayoutForIconLocation:"));

@@ -654,6 +654,15 @@ int guest_env(const char* gpath, const char** out) {
     static const std::string variable = std::string("IDROID_CAMERA_HOLE=") + (hole ? hole : "");
     if (hole) out[n++] = variable.c_str();
   }
+  // Keep IDROID_DUO_SPLIT in SpringBoard's environment so the Home Screen layout
+  // library sees it: a Duo with Fill screen on lays its Home Screen out split,
+  // widgets left and app icons right, instead of the stock Duo grid.
+  if (identity::phone() &&
+      !strcmp(gpath, "/System/Library/CoreServices/SpringBoard.app/SpringBoard")) {
+    static const char* split = getenv("IDROID_DUO_SPLIT");
+    static const std::string variable = std::string("IDROID_DUO_SPLIT=") + (split ? split : "");
+    if (split) out[n++] = variable.c_str();
+  }
   // Only SpringBoard draws the shared status bar and the Home Screen. The library keeps the
   // stock choice where there is one, and is told where the panel has its camera hole. Respect
   // developer overrides.
