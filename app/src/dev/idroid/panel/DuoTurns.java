@@ -13,15 +13,14 @@ package dev.idroid.panel;
  * its own way up (rotation 0); where its width (a Xiaomi 18 Fold's, 1672 x 2364 beside
  * 1168 x 1712), a quarter turn from it (rotation 270, as that one turns to be held so).
  *
- * On a Pixel Fold (gen 1) the Duo's own panels do not fit: its outer screen is 1080 x 2092
- * (1.94 tall) against the Duo outer panel's 1398 x 2034 (1.46), and its inner screen is
- * 1840 x 2208 (1.20, landscape-native, held like a book) against the Duo inner panel's
- * 2007 x 2853 (1.42). Fitting the Duo's panels there would leave black bars on every side
- * (a quarter of the folded screen, a fifth of the unfolded). So on that phone the Duo is
- * served the host's own geometry instead (pixelFoldPanel): the fork's Pixel Fold presets
- * (PhoneDisplay.PIXEL_FOLD_OUTER/INNER at 3x), which fill the panel. The firmware identity
- * stays the Duo's (iPhone19,4, arm64e_x1, its device tree's panels); only the sizes iOS is
- * told to draw at boot change, via --phone-display (outer) and --panel2 (inner).
+ * The Duo's panels are its own on every host (DuoDisplay): 1398 x 2034 outer, 2007 x 2853
+ * inner, both at 460 ppi and @3x. Serving a host's own geometry instead was tried on the
+ * Pixel Fold (gen 1) and failed on hardware — SpringBoard laid the unfolded screen out as
+ * a portrait grid rotated onto a landscape screen, widgets overlapping icons — so the
+ * letterboxing that comes with the Duo's own panels is accepted there (panelFillsHost).
+ * The firmware identity stays the Duo's (iPhone19,4, arm64e_x1, its device tree's panels);
+ * the sizes iOS is told to draw at boot are the Duo's too (fwprep's identity, no
+ * --phone-display / --panel2 override for a Duo).
  */
 final class DuoTurns {
     /**
@@ -30,15 +29,6 @@ final class DuoTurns {
      */
     private static final float OUTER_INCHES = 1398 / 460f, INNER_INCHES = 2007 / 460f;
     private static final int OUTER_POINTS = 466, INNER_POINTS = 669;
-
-    /**
-     * The panels a Duo draws on a Pixel Fold (gen 1), in pixels, stored portrait as the Duo's
-     * own panels are (the inner one is shown a quarter turn from there): the fork's Pixel Fold
-     * presets at 3x, outer 360 x 698 pt (1080 x 2094) and inner 612 x 734 pt (1836 x 2202).
-     * The outer is 2 pixels taller than the host's 2092, and the inner, turned, is 2202 x 1836
-     * against the host's 2208 x 1840: both within a percent, so PanelView fills the screen.
-     */
-    static final int[] PIXEL_FOLD_OUTER = {1080, 2094}, PIXEL_FOLD_INNER = {1836, 2202};
 
     private DuoTurns() {}
 
@@ -54,28 +44,6 @@ final class DuoTurns {
         if (dpi > 0f) return shorterPixels / dpi * 2 > OUTER_INCHES + INNER_INCHES;
         if (stableDensity <= 0) return false;
         return shorterPixels * 160f / stableDensity * 2 > OUTER_POINTS + INNER_POINTS;
-    }
-
-    /**
-     * Whether the host is a Pixel Fold (gen 1): its model name, or, where a ROM reports
-     * another, the physical size of either of its screens in either orientation (1080 x 2092
-     * cover, 1840 x 2208 inner). No other shipping phone has the inner size; the cover size
-     * is the Fold's too. Other foldables (a Pixel 10 Pro Fold's 2076 x 2152 / 1080 x 2364)
-     * answer false and keep the Duo's own panels.
-     */
-    static boolean isPixelFold(String model, int width, int height) {
-        if ("Pixel Fold".equals(model)) return true;
-        int shortSide = Math.min(width, height), longSide = Math.max(width, height);
-        return shortSide == 1080 && longSide == 2092 || shortSide == 1840 && longSide == 2208;
-    }
-
-    /**
-     * The panel a Duo draws on a Pixel Fold (gen 1) for the screen in use: the host's own
-     * geometry (PIXEL_FOLD_INNER unfolded, PIXEL_FOLD_OUTER folded), stored portrait as the
-     * Duo's own panels are. On any other foldable this is not used: the Duo's own panels.
-     */
-    static int[] pixelFoldPanel(boolean unfolded) {
-        return unfolded ? PIXEL_FOLD_INNER : PIXEL_FOLD_OUTER;
     }
 
     /**

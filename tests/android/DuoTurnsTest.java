@@ -59,33 +59,17 @@ public final class DuoTurnsTest {
         if (((DuoTurns.pictureTurns(1, true, pixelFold) + 1) & 3) != 0)
             throw new AssertionError("Pixel Fold book device");
 
-        // Pixel Fold (gen 1) detection and panels (DuoTurns, DuoDisplay, Kernel): by model
-        // name, or by either screen's physical size where a ROM reports another model.
-        if (!DuoTurns.isPixelFold("Pixel Fold", 1080, 2092)) throw new AssertionError("Pixel Fold model");
-        if (!DuoTurns.isPixelFold("Pixel Fold", 2208, 1840)) throw new AssertionError("Pixel Fold model inner");
-        if (!DuoTurns.isPixelFold(null, 1840, 2208)) throw new AssertionError("Pixel Fold size inner");
-        if (!DuoTurns.isPixelFold(null, 1080, 2092)) throw new AssertionError("Pixel Fold size outer");
-        if (DuoTurns.isPixelFold("Pixel 10 Pro Fold", 2076, 2152)) throw new AssertionError("Pixel 10 Pro Fold");
-        if (DuoTurns.isPixelFold(null, 1080, 2400)) throw new AssertionError("1080x2400 phone");
-        if (!DuoTurns.isPixelFold("Pixel Fold", 0, 0)) throw new AssertionError("Pixel Fold model, no size");
-
-        // The panels a Duo draws on a Pixel Fold: the fork's Pixel Fold presets at 3x
-        // (PhoneDisplay.PIXEL_FOLD_OUTER/INNER), outer 360 x 698 pt, inner 612 x 734 pt.
-        int[] foldOuter = DuoTurns.pixelFoldPanel(false), foldInner = DuoTurns.pixelFoldPanel(true);
-        if (foldOuter[0] != 1080 || foldOuter[1] != 2094) throw new AssertionError("Pixel Fold outer panel");
-        if (foldInner[0] != 1836 || foldInner[1] != 2202) throw new AssertionError("Pixel Fold inner panel");
-
-        // No letterboxing on a Pixel Fold: the panels' shapes agree with the host's within
-        // a percent, as shown (the inner panel is shown a quarter turn, so it is passed
-        // turned: 2202 x 1836 against the host's 2208 x 1840). The Duo's own panels do not:
-        // outer 1398 x 2034 against 1080 x 2092 is a third wider, inner turned 2853 x 2007
-        // against 2208 x 1840 a fifth wider, so they would leave black bars.
-        if (!DuoTurns.panelFillsHost(1080, 2094, 1080, 2092)) throw new AssertionError("Pixel Fold outer fills");
-        if (!DuoTurns.panelFillsHost(2202, 1836, 2208, 1840)) throw new AssertionError("Pixel Fold inner fills");
+        // The Duo's own panels, on every host including a Pixel Fold (gen 1): outer
+        // 1398 x 2034 (466 x 678 pt), inner 2007 x 2853 (669 x 951 pt). The host-geometry
+        // panels (1080 x 2094 / 1836 x 2202) are gone: on hardware they made SpringBoard
+        // lay the unfolded screen out as a portrait grid rotated onto a landscape screen,
+        // widgets overlapping icons. On a Pixel Fold the Duo's own panels letterbox, and
+        // that is accepted: outer 1398 x 2034 against 1080 x 2092 is a third wider,
+        // inner turned 2853 x 2007 against 2208 x 1840 a fifth wider, so they leave
+        // black bars. On a foldable the Duo's panels were made for they still fill:
+        // a Xiaomi 18 Fold's inner, turned, 2364 x 1672 against 2364 x 1672, and its outer.
         if (DuoTurns.panelFillsHost(1398, 2034, 1080, 2092)) throw new AssertionError("Duo outer fills Pixel Fold");
         if (DuoTurns.panelFillsHost(2853, 2007, 2208, 1840)) throw new AssertionError("Duo inner fills Pixel Fold");
-        // The same panels on the foldables the Duo's own panels were made for still fill:
-        // a Xiaomi 18 Fold's inner, turned, 2364 x 1672 against 2364 x 1672, and its outer.
         if (!DuoTurns.panelFillsHost(1398, 2034, 1168, 1712)) throw new AssertionError("Duo outer fills Xiaomi 18");
         if (!DuoTurns.panelFillsHost(2853, 2007, 2364, 1672)) throw new AssertionError("Duo inner fills Xiaomi 18");
         // The MIX Fold 4 held like a book, its own way up: the picture a quarter turn.

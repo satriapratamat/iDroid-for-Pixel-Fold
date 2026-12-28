@@ -16,39 +16,28 @@ import android.view.Display;
  * and status bar for them; a panel of the Android screen's shape is another screen to it, laid
  * out for no device at all. The Android screens' shapes are within a percent of the panels'.
  *
- * Except on a Pixel Fold (gen 1), whose screens are nowhere near the Duo's (its outer 1.94
- * tall against the Duo outer's 1.46, its inner 1.20 against the Duo inner's 1.42): there the
- * Duo is served the host's own geometry (DuoTurns.pixelFoldPanel), which fills the screen
- * with no black bars, and Kernel passes those sizes at boot (--phone-display, --panel2).
- * The firmware identity stays the Duo's; only the drawn sizes change.
+ * That was tried on a Pixel Fold (gen 1) and failed on hardware: its screens are nowhere near
+ * the Duo's (its outer 1.94 tall against the Duo outer's 1.46, its inner 1.20 against the
+ * Duo inner's 1.42), so serving the host's own geometry (360 x 698 / 612 x 734 pt) made
+ * SpringBoard lay the unfolded screen out as a portrait iPhone grid rotated onto a landscape
+ * screen: widgets overlapped icons, the right edge was cut off, Settings blanked on the
+ * right, and the fold transition never settled into a Duo layout. Satria accepted
+ * letterboxing instead: the Duo is served its own panels everywhere, and PanelView fits
+ * them into the host screens with black bars (see DuoTurns.panelFillsHost). The firmware
+ * identity stays the Duo's; the drawn sizes are the Duo's too.
  */
 final class DuoDisplay {
     static final int[] OUTER = {1398, 2034}, INNER = {2007, 2853};
     private DuoDisplay() {}
 
-    /** Whether the host is a Pixel Fold (gen 1) (DuoTurns.isPixelFold). */
-    static boolean isPixelFold(Context c) {
-        DisplayManager dm = c.getSystemService(DisplayManager.class);
-        Display shown = dm != null ? dm.getDisplay(Display.DEFAULT_DISPLAY) : null;
-        Display.Mode mode = shown != null ? shown.getMode() : null;
-        int w = mode != null ? mode.getPhysicalWidth() : 0, h = mode != null ? mode.getPhysicalHeight() : 0;
-        if (w <= 0 || h <= 0) {
-            android.graphics.Point size = new android.graphics.Point();
-            if (shown != null) shown.getRealSize(size);
-            w = size.x;
-            h = size.y;
-        }
-        return DuoTurns.isPixelFold(android.os.Build.MODEL, w, h);
-    }
-
-    /** The outer panel for this host: the Pixel Fold's own on that phone, the Duo's elsewhere. */
+    /** The outer panel: the Duo's own, on every host. */
     static int[] outerPanel(Context c) {
-        return isPixelFold(c) ? DuoTurns.PIXEL_FOLD_OUTER : OUTER;
+        return OUTER;
     }
 
-    /** The inner panel for this host: the Pixel Fold's own on that phone, the Duo's elsewhere. */
+    /** The inner panel: the Duo's own, on every host. */
     static int[] innerPanel(Context c) {
-        return isPixelFold(c) ? DuoTurns.PIXEL_FOLD_INNER : INNER;
+        return INNER;
     }
 
     /** Whether the screen in use is the unfolded one (DuoTurns.unfoldedScreen). */

@@ -223,7 +223,7 @@ final class Kernel {
         boolean camera = device != Device.PHONE || !safe && panelPrefs.getBoolean(CameraLink.ENABLED, true);
         boolean packagesSetting = !safe && device == Device.PHONE
                 && panelPrefs.getBoolean(PackageBootstrap.ENABLED + device.model, false);
-        PhoneDisplay display = null, lighter = null, duoDisplay = null;
+        PhoneDisplay display = null, lighter = null;
         String macPanelSpec = null;
         if (device == Device.PHONE) {
             android.content.SharedPreferences prefs = c.getSharedPreferences(PhoneDisplay.PREFS, Context.MODE_PRIVATE);
@@ -324,31 +324,12 @@ final class Kernel {
                 cmd.add(islandMode);
             }
         }
-        if (device == Device.DUO && DuoDisplay.isPixelFold(c)) {
-            // A Pixel Fold (gen 1) is nowhere near the Duo's own panels (DuoTurns): serving
-            // them would letterbox every screen. Draw at the host's own geometry instead,
-            // the fork's Pixel Fold presets, so the Duo fills the panel with no black bars:
-            // the outer panel as --phone-display (the main panel, as on the phone) and the
-            // inner one as --panel2, both stored portrait as the Duo's own panels are. The
-            // firmware identity stays the Duo's (fwprep's identity, arm64e_x1); only the
-            // sizes iOS draws change. On the CPU the lighter 2x presets, as on the phone.
-            // A --phone-display, --panel or --panel2 in ikernel.args wins over these.
-            android.content.SharedPreferences prefs = c.getSharedPreferences(PhoneDisplay.PREFS, Context.MODE_PRIVATE);
-            int quality = cpuDisplay ? 2 : prefs.getInt(PhoneDisplay.SCALE, 3);
-            PhoneDisplay outer = new PhoneDisplay(PhoneDisplay.PIXEL_FOLD_OUTER, quality);
-            PhoneDisplay inner = new PhoneDisplay(PhoneDisplay.PIXEL_FOLD_INNER, quality);
-            // The panel in use, for the camera hole below: the screen the phone boots
-            // on is the one whose cutout the status bar must clear.
-            duoDisplay = DuoDisplay.onUnfoldedScreen(c) ? inner : outer;
-            if (!PhoneDisplay.overrides(extra) && !PhoneDisplay.panel(extra)) {
-                cmd.add("--phone-display");
-                cmd.add(outer.spec());
-            }
-            if (!extra.contains("--panel2")) {
-                cmd.add("--panel2");
-                cmd.add(inner.width + "x" + inner.height);
-            }
-        }
+        // A Duo draws at its own panels (DuoDisplay, fwprep's identity: outer 1398 x 2034,
+        // inner 2007 x 2853), so no --phone-display / --panel2 override is passed here:
+        // serving the host's own geometry was tried on the Pixel Fold and made SpringBoard
+        // lay the unfolded screen out as a portrait grid rotated onto a landscape screen.
+        // Letterboxing on a host whose screens differ is accepted. A --phone-display,
+        // --panel or --panel2 in ikernel.args still wins over the identity's panels.
         if (cpuDisplay) {
             // Drawn on the CPU there are no GPU options, --refresh included: at most ikernel's
             // default 60, whatever the screen allows, or Settings' refresh rate where lower.
@@ -426,14 +407,13 @@ final class Kernel {
             LogShare.beforeBoot(home);
             Pin.wrap(cmd);  // S20: keep ikernel and its guests off the M5 cores (#1961)
             ProcessBuilder builder = new ProcessBuilder(cmd);
-            // The Duo gets the phone's camera hole too, for the panel in use: without
-            // it SpringBoard's status-bar dylib (kernel/proc.cpp) had no hole to clear,
-            // so the status bar drew over the Pixel Fold's camera. The hole is the
-            // boot screen's: a later fold or unfold does not re-tell it, and the inner
-            // screen's camera sits in the bezel, so it reports no cutout unfolded.
+            // A Duo gets no camera hole: its own island is at the Duo's native position,
+            // and the Pixel Fold's camera hole sits in the letterbox beside the Duo's
+            // picture, not under it, so there is nothing for the status bar to clear.
+            // (Passing the host's hole would centre the island on a hole that is not
+            // under the picture at all.)
             String hole = device == Device.PHONE && (display != null || !PhoneDisplay.panel(extra))
-                    ? Device.cameraHole(c, display)
-                    : device == Device.DUO && duoDisplay != null ? Device.cameraHole(c, duoDisplay) : null;
+                    ? Device.cameraHole(c, display) : null;
             if (hole != null) builder.environment().put("IDROID_CAMERA_HOLE", hole);
             process = builder
                     .directory(home)
