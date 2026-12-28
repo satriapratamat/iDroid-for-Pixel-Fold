@@ -343,3 +343,4 @@ kOrientation = 5
 kAmbientLight = 6
 kCompassMotion = 7
 kLocation = 8
+kHinge = 9
