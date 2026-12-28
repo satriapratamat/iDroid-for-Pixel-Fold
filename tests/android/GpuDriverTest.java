@@ -53,14 +53,42 @@ public class GpuDriverTest {
         // order, and no Turnip services attempt: without the system small floor it fell
         // to apps-only compositing on the CPU while the iPhone 14 on the same phone
         // drew its compositor on the GPU (the Duo graphics regression on Mali-G710).
+        // On a Duo PanVK's full-floor attempt is deferred until after the system
+        // small floor, unless PanVK is first in the drivers list: on Mali-G710 PanVK
+        // passes the full floor and would otherwise win at 120 Hz with RenderBox on
+        // the CPU, before the system small floor at 60 Hz with backboardd on the GPU.
         List<Gpu.Attempt> duo = Gpu.attempts(Device.DUO, bundled, true, false);
         if (duo.size() != 6) throw new AssertionError("unexpected Duo attempts: " + duo.size());
         checkAttempt(duo.get(0), Gpu.Driver.TURNIP, false, false, Gpu.Probe.YES);
         checkAttempt(duo.get(1), Gpu.Driver.SYSTEM, false, false, Gpu.Probe.YES);
-        checkAttempt(duo.get(2), Gpu.Driver.PANVK, false, false, Gpu.Probe.EXPERIMENTAL);
-        checkAttempt(duo.get(3), Gpu.Driver.SYSTEM, true, false, Gpu.Probe.YES);
+        checkAttempt(duo.get(2), Gpu.Driver.SYSTEM, true, false, Gpu.Probe.YES);
+        checkAttempt(duo.get(3), Gpu.Driver.PANVK, false, false, Gpu.Probe.EXPERIMENTAL);
         checkAttempt(duo.get(4), Gpu.Driver.SYSTEM, true, true, Gpu.Probe.APPS);
         checkAttempt(duo.get(5), Gpu.Driver.PANVK, true, false, Gpu.Probe.EXPERIMENTAL);
+        // The order a Duo actually gets under Auto on a Mali phone (drivers in the
+        // order drivers() returns them: system, Turnip, PanVK): the system small
+        // floor ahead of PanVK's full attempt.
+        List<Gpu.Attempt> duoAuto = Gpu.attempts(Device.DUO,
+                Arrays.asList(Gpu.Driver.SYSTEM, Gpu.Driver.TURNIP, Gpu.Driver.PANVK), true, false);
+        if (duoAuto.size() != 6) throw new AssertionError("unexpected Duo Auto attempts: " + duoAuto.size());
+        checkAttempt(duoAuto.get(0), Gpu.Driver.SYSTEM, false, false, Gpu.Probe.YES);
+        checkAttempt(duoAuto.get(1), Gpu.Driver.TURNIP, false, false, Gpu.Probe.YES);
+        checkAttempt(duoAuto.get(2), Gpu.Driver.SYSTEM, true, false, Gpu.Probe.YES);
+        checkAttempt(duoAuto.get(3), Gpu.Driver.PANVK, false, false, Gpu.Probe.EXPERIMENTAL);
+        checkAttempt(duoAuto.get(4), Gpu.Driver.SYSTEM, true, true, Gpu.Probe.APPS);
+        checkAttempt(duoAuto.get(5), Gpu.Driver.PANVK, true, false, Gpu.Probe.EXPERIMENTAL);
+        // An explicit PanVK choice (PanVK first in the drivers list) keeps PanVK's
+        // full attempt first on a Duo too: the deferral is for Auto/System, not for
+        // a user who asked for PanVK.
+        List<Gpu.Attempt> duoPanvkFirst = Gpu.attempts(Device.DUO,
+                Arrays.asList(Gpu.Driver.PANVK, Gpu.Driver.SYSTEM, Gpu.Driver.TURNIP), true, false);
+        if (duoPanvkFirst.size() != 6) throw new AssertionError("unexpected Duo PanVK-first attempts: " + duoPanvkFirst.size());
+        checkAttempt(duoPanvkFirst.get(0), Gpu.Driver.PANVK, false, false, Gpu.Probe.EXPERIMENTAL);
+        checkAttempt(duoPanvkFirst.get(1), Gpu.Driver.SYSTEM, false, false, Gpu.Probe.YES);
+        checkAttempt(duoPanvkFirst.get(2), Gpu.Driver.TURNIP, false, false, Gpu.Probe.YES);
+        checkAttempt(duoPanvkFirst.get(3), Gpu.Driver.PANVK, true, false, Gpu.Probe.EXPERIMENTAL);
+        checkAttempt(duoPanvkFirst.get(4), Gpu.Driver.SYSTEM, true, false, Gpu.Probe.YES);
+        checkAttempt(duoPanvkFirst.get(5), Gpu.Driver.SYSTEM, true, true, Gpu.Probe.APPS);
         List<Gpu.Attempt> panvkFirstAppsOnly = Gpu.attempts(Device.PHONE,
                 Arrays.asList(Gpu.Driver.PANVK, Gpu.Driver.SYSTEM), true, true);
         if (panvkFirstAppsOnly.size() != 5) throw new AssertionError("unexpected apps-only attempts with PanVK");

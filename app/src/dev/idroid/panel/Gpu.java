@@ -491,7 +491,18 @@ final class Gpu {
 
     static List<Attempt> attempts(Device device, List<Driver> drivers, boolean shim, boolean appsOnly) {
         List<Attempt> order = new ArrayList<>();
+        // A Duo on Mali: PanVK's full-floor attempt must not win before the system
+        // small floor is tried. On Mali-G710 PanVK passes the full floor, so it won
+        // at 120 Hz with RenderBox on the CPU (RB_DISABLE_GPU=1), while the iPhone 14
+        // on the same phone wins the system small floor at 60 Hz with backboardd on
+        // the GPU and is smooth. Defer PanVK's full attempt, for a Duo only, until
+        // after the system small floor — unless PanVK is first in the drivers list,
+        // which is what an explicit PanVK choice (Settings -> GPU Driver -> PanVK)
+        // or a remembered PanVK winner asks for; that choice keeps PanVK first.
+        boolean duoDeferPanvk = device == Device.DUO && drivers.contains(Driver.PANVK)
+                && drivers.indexOf(Driver.PANVK) != 0;
         for (Driver driver : drivers) {
+            if (duoDeferPanvk && driver == Driver.PANVK) continue;
             Probe mode = driver == Driver.PANVK ? Probe.EXPERIMENTAL : Probe.YES;
             order.add(new Attempt(driver, false, false, appsOnly ? Probe.APPS : mode));
         }
@@ -523,7 +534,11 @@ final class Gpu {
         // settling for lower-tier fallbacks. Start with apps only; the probe log says
         // whether the adapter can bridge ordered attachment access for the compositor.
         // The Duo takes this in the iPhone's place in the order, ahead of PanVK's
-        // small floor, as the phone does.
+        // small floor, as the phone does. A deferred PanVK full attempt (a Duo whose
+        // drivers do not put PanVK first) goes just before it, so PanVK is still
+        // the fallback where the system small floor fails.
+        if (duoDeferPanvk)
+            order.add(new Attempt(Driver.PANVK, false, false, appsOnly ? Probe.APPS : Probe.EXPERIMENTAL));
         if (shim && (device == Device.PHONE || device == Device.DUO))
             order.add(new Attempt(Driver.SYSTEM, true, true, Probe.APPS));
         for (Driver driver : drivers) {
