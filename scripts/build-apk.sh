@@ -36,7 +36,7 @@ O=build/apk
 # VERSION_CODE give them.
 if [ -z "$VERSION_NAME" ]; then
   VERSION_NAME="$(git describe --tags --match 'v[0-9]*' --dirty 2>/dev/null | sed 's/^v//')"
-  [ -n "$VERSION_NAME" ] || VERSION_NAME=0.12.1-3-p-fold
+  [ -n "$VERSION_NAME" ] || VERSION_NAME=0.12.1-4-p-fold
 fi
 if [ -z "$VERSION_CODE" ]; then
   VERSION_CODE="$(git rev-list --count HEAD 2>/dev/null)" || VERSION_CODE=
