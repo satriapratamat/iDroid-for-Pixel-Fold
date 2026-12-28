@@ -23,14 +23,11 @@ import android.view.Display;
  * screen: widgets overlapped icons, the right edge was cut off, Settings blanked on the
  * right, and the fold transition never settled into a Duo layout. Satria accepted
  * letterboxing instead: the Duo is served its own panels everywhere, and PanelView fits
- * them into the host screens with black bars (see DuoTurns.panelFillsHost). The firmware
- * identity stays the Duo's; the drawn sizes are the Duo's too. The unfolded picture is
- * the exception: PanelView stretches the inner panel's picture to fill a host it does
- * not fill (DuoTurns.fillInnerPanel), so the unfolded Pixel Fold fills edge to edge
- * while SpringBoard still reads the Duo's inner panel and lays out its book layout,
- * right dock and vertical status bar for it. The stretch is anisotropic — on a Pixel
- * Fold the inner picture is 0.774 across and 0.917 down — and the folded outer panel
- * keeps its letterbox, where the stretch would be further out of shape.
+ * them into the host screens with wallpaper-filled bars, not black ones
+ * (PanelView.drawFill; see DuoTurns.panelFillsHost). The firmware identity stays the
+ * Duo's; the drawn sizes are the Duo's too, unstretched: stretching the inner picture
+ * to fill was tried (v5) and reverted, because it made circles and text about 16%
+ * narrower, which read as the display shrinking.
  */
 final class DuoDisplay {
     static final int[] OUTER = {1398, 2034}, INNER = {2007, 2853};

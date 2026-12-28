@@ -21,9 +21,11 @@ package dev.idroid.panel;
  * The firmware identity stays the Duo's (iPhone19,4, arm64e_x1, its device tree's panels);
  * the sizes iOS is told to draw at boot are the Duo's too (fwprep's identity, no
  * --phone-display / --panel2 override for a Duo). What PanelView does with the picture
- * is another matter: the inner panel's picture is stretched to fill a host it does not
- * fill (fillInnerPanel), so the unfolded screen fills the Pixel Fold while SpringBoard
- * still reads the Duo's panel and lays out its book layout for it.
+ * is another matter: the picture is fitted, not stretched, and the letterbox bars
+ * are filled with blurred wallpaper (PanelView.drawFill), so the unfolded screen
+ * keeps the Duo's exact layout without black bars. Stretching the picture to fill
+ * was tried (v5) and reverted: it made circles and text about 16% narrower, which
+ * read as the display shrinking.
  */
 final class DuoTurns {
     /**
@@ -52,30 +54,13 @@ final class DuoTurns {
     /**
      * Whether a panel fills its host screen with no letterboxing: their shapes agree within
      * a percent, the tolerance PanelView allows a Duo's picture (width / 80) before it
-     * stretches it to the screen. The panel and the host are given as shown (turned alike):
+     * stretches it to the screen with Display Fill; without that it letterboxes. The panel and the host are given as shown (turned alike):
      * the inner panel, shown a quarter turn, is passed turned (2202 x 1836 on a Pixel Fold).
      */
     static boolean panelFillsHost(int panelWidth, int panelHeight, int hostWidth, int hostHeight) {
         if (panelWidth <= 0 || panelHeight <= 0 || hostWidth <= 0 || hostHeight <= 0) return false;
         float panel = (float) panelWidth / panelHeight, host = (float) hostWidth / hostHeight;
         return Math.abs(panel - host) <= host / 100f;
-    }
-
-    /**
-     * Whether a Duo's inner panel, shown on this host screen, should be stretched to fill
-     * it instead of letterboxed (PanelView): it does not fill the host (panelFillsHost,
-     * as shown). SpringBoard still reads the Duo's own panel (669 x 951 pt) and lays out
-     * its book layout, right dock and vertical status bar for it; only the picture is
-     * stretched, anisotropically, to the host's edges. On a Pixel Fold (gen 1) the inner
-     * panel, turned, is 2853 x 2007 against a 2208 x 1840 host: stretched, the picture
-     * is 0.774 across and 0.917 down, so a circle is about 16% narrower than it is
-     * tall. The outer panel is not stretched here: at 1398 x 2034 against 1080 x 2092
-     * it would be 0.773 across and 1.028 down, 25% out of shape, so it keeps its
-     * letterbox. Where the panel already fills the host (a Xiaomi 18 Fold's inner)
-     * there is nothing to stretch and this is false.
-     */
-    static boolean fillInnerPanel(int panelWidth, int panelHeight, int hostWidth, int hostHeight) {
-        return !panelFillsHost(panelWidth, panelHeight, hostWidth, hostHeight);
     }
 
     /**

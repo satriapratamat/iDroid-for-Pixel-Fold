@@ -3,6 +3,7 @@
 package dev.idroid.panel;
 
 import android.app.Activity;
+import android.app.WallpaperManager;
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.database.ContentObserver;
@@ -13,6 +14,7 @@ import android.graphics.Matrix;
 import android.graphics.Paint;
 import android.graphics.Rect;
 import android.graphics.RectF;
+import android.graphics.drawable.Drawable;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Handler;
@@ -287,6 +289,15 @@ final class PanelView extends SurfaceView implements SurfaceHolder.Callback, Pan
         updateControls();
     };
     private final Paint bitmapPaint = new Paint(Paint.FILTER_BITMAP_FLAG);
+    // A Duo's letterbox bars, filled with wallpaper (drawFill): the host Android
+    // wallpaper at most 512 px on its long side (fillSource), and the blurred copy
+    // of it at the canvas's size (fillBitmap). Guarded by lock; a wallpaper the
+    // host cannot give as a bitmap (a live wallpaper, a plain colour) leaves both
+    // null and the bars stay black (fillSourceTried).
+    private Bitmap fillSource;
+    private Bitmap fillBitmap;
+    private int fillWidth, fillHeight;
+    private boolean fillSourceTried;
     private Bitmap cursorBitmap;  // guarded by lock (CPU fallback)
     private byte[] cursorRgba;    // guarded by lock
     private int cursorImgW, cursorImgH;  // guarded by lock
@@ -973,16 +984,11 @@ final class PanelView extends SurfaceView implements SurfaceHolder.Callback, Pan
         int frameWidth = rotated ? panelHeight : panelWidth;
         int frameHeight = rotated ? panelWidth : panelHeight;
         float displayAspect = rotated && aspect > 0f ? 1f / aspect : aspect;
-        // A Duo's inner panel on a host it does not fill (a Pixel Fold gen 1's): stretch
-        // the Duo's own picture to the host's edges instead of letterboxing it.
-        // SpringBoard still reads the Duo's panel and lays out its book layout for it;
-        // only the picture is stretched, anisotropically (DuoTurns.fillInnerPanel), and
-        // touches stay true to it: they are mapped from this rectangle, not the panel.
-        // The folded outer panel keeps its letterbox, and so does a panel that already
-        // fills its host (a Xiaomi 18 Fold's inner).
-        boolean duoInnerFill = duo && frameWidth > 0 && frameHeight > 0
-                && DuoDisplay.onUnfoldedScreen(getContext())
-                && DuoTurns.fillInnerPanel(frameWidth, frameHeight, width, height);
+        // A Duo's panels keep their own sizes and are fitted, not stretched: where a
+        // host does not fill them they letterbox, and the bars are filled with
+        // wallpaper, not black (drawFill). The v5 stretch is gone: stretching the
+        // inner picture to the host's edges made circles and text about 16%
+        // narrower, which read as the display shrinking.
         float w = Math.min(width, height * displayAspect), h;
         if (watch) {
             w *= getContext() instanceof WatchActivity && ((WatchActivity) getContext()).isInPictureInPictureMode()
@@ -998,14 +1004,14 @@ final class PanelView extends SurfaceView implements SurfaceHolder.Callback, Pan
             w = frameWidth;
             h = frameHeight;
         } else if (!watch && !mac && zoomButton == null
-                && (displayFill || duoInnerFill
+                && (displayFill
                     || Math.abs(width / displayAspect - height) <= width / (duo ? 80f : 320f)
                     || (aboveNavigationBar && PhoneDisplay.navigationSeam(width, height, w)))) {
             // A guest height rounded to an even point can leave a hairline at either edge.
             // Display fill also stretches to fill the active display when folding or unfolding live.
             // An iPhone Duo's panels keep their own sizes: where they are within a percent of
-            // the foldable's screens' shapes they fill them too, and where the inner panel
-            // does not fill its host, duoInnerFill above stretches its picture to the edges.
+            // the foldable's screens' shapes they fill them too, and where they do not,
+            // they letterbox (the bars are wallpaper-filled, not stretched).
             w = width;
             h = height;
         }
@@ -1314,6 +1320,82 @@ final class PanelView extends SurfaceView implements SurfaceHolder.Callback, Pan
         DisplayLink.panel(this, l, t, w, h, q, panelOn);
     }
 
+    /**
+     * Fills the whole canvas with the host Android wallpaper, blurred, where a Duo's
+     * picture letterboxes (draw, lock held): the bars top and bottom show wallpaper
+     * instead of black. It is the host's wallpaper, not iOS's, and that is a limit
+     * of what the Android side can read: iOS's current wallpaper is a PosterBoard
+     * poster whose snapshot is an ASTC texture in the Data volume
+     * (PosterCache: PRBPosterExtensionDataStore/.../Composite.atx), which this app
+     * has no decoder for, and the picture iOS draws is never copied to Java — the
+     * GPU's layer carries its buffers straight to SurfaceFlinger (app/jni/display.c:
+     * "Nothing is copied: not into this process, not into a bitmap"), so a blurred
+     * copy of the live frame cannot be made here either. The host wallpaper is the
+     * one wallpaper bitmap WallpaperManager can hand over, and it is blurred (down
+     * to ~64 px across, drawn back up with the filtered paint) so the seam where
+     * it meets the iOS picture reads as a soft backdrop, not a second wallpaper.
+     * Only a Duo letterboxes: any other device, or a panel that already fills its
+     * host (a Xiaomi 18 Fold's inner), keeps black. No iOS GPU work is added — this
+     * is one hardware-canvas blit in place of the black clear it replaces, and the
+     * blurred bitmap is cached per canvas size and redrawn only when draw() runs.
+     * A wallpaper change while the app runs is picked up only on the next canvas
+     * size change (fold/unfold, rotation); a restart always re-reads it.
+     */
+    private boolean drawFill(Canvas c) {  // lock held
+        if (!duo || layoutWidth <= 0 || layoutHeight <= 0
+                || (screen.left <= 0 && screen.top <= 0
+                        && screen.right >= layoutWidth && screen.bottom >= layoutHeight)) return false;
+        int w = c.getWidth(), h = c.getHeight();
+        if (w <= 0 || h <= 0) return false;
+        if (fillSource == null && !fillSourceTried) {
+            fillSourceTried = true;
+            fillSource = loadWallpaperBitmap();
+        }
+        if (fillSource == null) return false;
+        if (fillBitmap == null || fillWidth != w || fillHeight != h) {
+            if (fillBitmap != null) fillBitmap.recycle();
+            fillBitmap = null;
+            fillWidth = w;
+            fillHeight = h;
+            // Downscale to ~64 px across, stretched to the canvas's aspect: drawing
+            // that back up with the filtered paint is the blur.
+            int lowW = 64, lowH = Math.max(16, Math.min(128, Math.round(64f * h / w)));
+            try {
+                fillBitmap = Bitmap.createScaledBitmap(fillSource, lowW, lowH, true);
+            } catch (OutOfMemoryError ignored) {
+                return false;
+            }
+        }
+        if (fillBitmap == null) return false;
+        c.drawBitmap(fillBitmap, null, new RectF(0, 0, w, h), bitmapPaint);
+        return true;
+    }
+
+    /** The host Android wallpaper as a bitmap, at most 512 px on its long side, or null. */
+    private Bitmap loadWallpaperBitmap() {
+        Drawable d;
+        try {
+            d = WallpaperManager.getInstance(getContext()).getDrawable();
+        } catch (RuntimeException ignored) {
+            return null;
+        }
+        if (d == null) return null;
+        int sw = d.getIntrinsicWidth(), sh = d.getIntrinsicHeight();
+        if (sw <= 0 || sh <= 0) return null;  // a live wallpaper or a plain colour: no bitmap
+        float s = Math.min(1f, 512f / Math.max(sw, sh));
+        int bw = Math.max(1, Math.round(sw * s)), bh = Math.max(1, Math.round(sh * s));
+        Bitmap b;
+        try {
+            b = Bitmap.createBitmap(bw, bh, Bitmap.Config.ARGB_8888);
+        } catch (OutOfMemoryError ignored) {
+            return null;
+        }
+        Canvas bc = new Canvas(b);
+        d.setBounds(0, 0, bw, bh);
+        d.draw(bc);
+        return b;
+    }
+
     private void draw() {
         synchronized (drawLock) {  // the link's thread, the main one and a boot's all draw
             float alpha;
@@ -1365,7 +1447,7 @@ final class PanelView extends SurfaceView implements SurfaceHolder.Callback, Pan
                     boolean cleared = false;
                     try {
                         synchronized (lock) {
-                            c.drawColor(Color.BLACK);
+                            if (!drawFill(c)) c.drawColor(Color.BLACK);
                             c.save();
                             if (!watch && !mac && (layoutWidth != c.getWidth() || layoutHeight != c.getHeight()))
                                 c.scale(PhoneDisplay.surfaceScale(layoutWidth, c.getWidth()),
