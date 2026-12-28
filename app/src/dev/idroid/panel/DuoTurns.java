@@ -14,18 +14,16 @@ package dev.idroid.panel;
  * 1168 x 1712), a quarter turn from it (rotation 270, as that one turns to be held so).
  *
  * The Duo's panels are its own on every host (DuoDisplay): 1398 x 2034 outer, 2007 x 2853
- * inner, both at 460 ppi and @3x. Serving a host's own geometry instead was tried on the
- * Pixel Fold (gen 1) and failed on hardware — SpringBoard laid the unfolded screen out as
- * a portrait grid rotated onto a landscape screen, widgets overlapping icons — so the
- * letterboxing that comes with the Duo's own panels is accepted there (panelFillsHost).
- * The firmware identity stays the Duo's (iPhone19,4, arm64e_x1, its device tree's panels);
- * the sizes iOS is told to draw at boot are the Duo's too (fwprep's identity, no
- * --phone-display / --panel2 override for a Duo). What PanelView does with the picture
- * is another matter: the picture is fitted, not stretched, and the letterbox bars
- * are filled with blurred wallpaper (PanelView.drawFill), so the unfolded screen
- * keeps the Duo's exact layout without black bars. Stretching the picture to fill
- * was tried (v5) and reverted: it made circles and text about 16% narrower, which
- * read as the display shrinking.
+ * inner, both at 460 ppi and @3x, or at 2x where the user chose that scale (DuoDisplay:
+ * 932 x 1356 / 1338 x 1902, the same points). Serving a host's own geometry instead was
+ * tried on the Pixel Fold (gen 1) and failed on hardware — SpringBoard laid the unfolded
+ * screen out as a portrait grid rotated onto a landscape screen, widgets overlapping icons —
+ * so the Duo's own panels are served in points. PanelView fits them into the host screens
+ * by default (the letterbox bars are filled with blurred wallpaper, PanelView.drawFill);
+ * with Fill screen on it fills instead, at a uniform scale with the picture cropped on its
+ * left only, so the right-hand dock and vertical status bar stay whole. Stretching the
+ * picture to fill was tried (v5) and reverted: it made circles and text about 16%
+ * narrower, which read as the display shrinking.
  */
 final class DuoTurns {
     /**

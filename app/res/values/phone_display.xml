@@ -25,6 +25,8 @@
     <string name="phone_points_auto_cpu">Auto · if using the CPU, %1$d pt (%2$s at 2×)</string>
     <string name="phone_next_boot">Saved. Force stop iDroid in Android app settings and reopen it to apply. Default is 390 pt at 3×.</string>
     <string name="phone_quality_auto">Auto · 2× with Android Battery Saver at boot, otherwise 3×</string>
+    <string name="duo_display_fill">Fill screen</string>
+    <string name="duo_display_fill_detail">Fills the whole screen at a uniform scale, with no black bars and no stretch, so circles stay round. The picture is cropped on its left only, so the right-hand dock and status bar stay whole — on a Pixel Fold the outer loses 116 pt of its left and the inner 148 pt, and icons are 33% larger on the outer and 18% larger on the inner than fitted. With it off, the picture is fitted instead, with wallpaper-filled bars. Applies immediately.</string>
     <string name="settings_dynamic_island">Dynamic Island</string>
     <string name="settings_dynamic_island_off">Off</string>
     <string name="settings_dynamic_island_activities">With Live Activities</string>

@@ -1157,6 +1157,15 @@ public final class SettingsActivity extends Activity {
                     "display resolution scale dpi 1920 1600 1440 1280 gpu 分辨率 缩放 显示",
                     Page.DISPLAY, R.drawable.ic_ui_home_display, indigo);
         }
+        if (current == Device.DUO) {
+            indexSetting(R.string.phone_quality,
+                    "quality render scale resolution 画质 渲染 分辨率", Page.DISPLAY,
+                    R.drawable.ic_ui_home_display, indigo);
+            indexSetting(R.string.duo_display_fill,
+                    "fill screen no black bars crop left dock status bar 填满 屏幕 裁剪 "
+                            + searchTranslations(R.string.duo_display_fill_detail),
+                    Page.DISPLAY, R.drawable.ic_ui_home_display, indigo);
+        }
         indexSetting(R.string.settings_refresh,
                 "refresh hz 120hz 90hz 60hz 30hz pro motion 刷新率 高刷 卡顿 自动 限帧 "
                         + searchTranslations(R.string.settings_refresh_auto,
@@ -2174,6 +2183,28 @@ public final class SettingsActivity extends Activity {
                     (button, checked) -> panelPrefs.edit()
                             .putBoolean(LockScreen.LOCK_PREF, checked).apply());
         }
+        if (current == Device.DUO) {
+            // The Duo's Rendering quality, 1:1 with the iPhone 14's (PhoneDisplay):
+            // 2x by default, so it is lighter, 3x where chosen. The points never
+            // change with the scale, so the Duo layout, dock and status bar stay
+            // the Duo's own at either scale; only the pixels per point change.
+            // Applies at the next iPhone boot, as the phone's does.
+            android.content.SharedPreferences duoPrefs =
+                    getSharedPreferences(DuoDisplay.PREFS, MODE_PRIVATE);
+            android.content.SharedPreferences fillPrefs =
+                    getSharedPreferences(PhoneDisplay.PREFS, MODE_PRIVATE);
+            LinearLayout screen = group(getString(R.string.phone_display));
+            row(screen, getString(R.string.phone_quality), duoQualityLabel(DuoDisplay.scale(this)),
+                    v -> chooseDuoScale(duoPrefs));
+            ui.switchRow(screen, getString(R.string.duo_display_fill),
+                    getString(R.string.duo_display_fill_detail),
+                    fillPrefs.getBoolean(PhoneDisplay.DISPLAY_FILL, false),
+                    (button, checked) -> {
+                        fillPrefs.edit().putBoolean(PhoneDisplay.DISPLAY_FILL, checked).apply();
+                        render();
+                    });
+            ui.footer(screen, getString(R.string.display_next_boot));
+        }
         g = group(getString(R.string.panel_brightness));
         android.widget.SeekBar brightness = new android.widget.SeekBar(this);
         android.widget.Switch follow = WindowBrightness.controls(this, null, brightness);
@@ -3166,6 +3197,35 @@ public final class SettingsActivity extends Activity {
         if (mode.quality == PhoneDisplay.AUTO) return getString(R.string.phone_quality_auto);
         String label = mode.scale + "× · " + mode.mode();
         return mode.scale == 2 ? label + " · " + getString(R.string.phone_quality_no_clock) : label;
+    }
+
+    /**
+     * The Duo's backing scale and its pixels, outer / inner: 2× by default (932 x 1356 /
+     * 1338 x 1902), 3× where chosen (1398 x 2034 / 2007 x 2853), the same points either way.
+     * The no-clock warning is the iPhone's, carried over until hardware proves the Duo's
+     * clock at 2×: the Duo's status-bar provider is chosen by the screen's size in points
+     * (StatusBar.m duoProvider), which does not change with the scale, so the round-battery
+     * bar should still be given where SpringBoard's own choice answers Nil — but
+     * SpringBoard's own choice at 2×, where its inner provider is named for the 3× pixel
+     * width (Split2007), is not verifiable from this code, so the warning stays.
+     */
+    private String duoQualityLabel(int scale) {
+        int[] outer = DuoDisplay.atScale(DuoDisplay.OUTER, scale);
+        int[] inner = DuoDisplay.atScale(DuoDisplay.INNER, scale);
+        String label = scale + "× · " + outer[0] + "x" + outer[1] + " / " + inner[0] + "x" + inner[1];
+        return scale == 2 ? label + " · " + getString(R.string.phone_quality_no_clock) : label;
+    }
+
+    /** The Duo's render scale: 2× (lighter, default) or 3×. Applies at the next iPhone boot. */
+    private void chooseDuoScale(android.content.SharedPreferences prefs) {
+        int now = DuoDisplay.scale(this);
+        String[] labels = {duoQualityLabel(2), duoQualityLabel(3)};
+        ui.choose(getString(R.string.phone_quality), labels, now == 3 ? 1 : 0, which -> {
+            int scale = which == 1 ? 3 : 2;
+            if (scale == now) return;
+            prefs.edit().putInt(DuoDisplay.SCALE, scale).apply();
+            render();
+        });
     }
 
     private void chooseDisplay(android.content.SharedPreferences prefs, PhoneDisplay current, boolean zoom) {

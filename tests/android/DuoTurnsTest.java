@@ -73,6 +73,13 @@ public final class DuoTurnsTest {
         if (DuoTurns.panelFillsHost(2853, 2007, 2208, 1840)) throw new AssertionError("Duo inner fills Pixel Fold");
         if (!DuoTurns.panelFillsHost(1398, 2034, 1168, 1712)) throw new AssertionError("Duo outer fills Xiaomi 18");
         if (!DuoTurns.panelFillsHost(2853, 2007, 2364, 1672)) throw new AssertionError("Duo inner fills Xiaomi 18");
+        // At 2x the panels are the same points at fewer pixels (DuoDisplay: outer
+        // 932 x 1356, inner 1338 x 1902, shown turned 1902 x 1338), so the aspect —
+        // and the letterbox — is unchanged: they still do not fill a Pixel Fold.
+        if (DuoTurns.panelFillsHost(932, 1356, 1080, 2092)) throw new AssertionError("Duo outer 2x fills Pixel Fold");
+        if (DuoTurns.panelFillsHost(1902, 1338, 2208, 1840)) throw new AssertionError("Duo inner 2x fills Pixel Fold");
+        if (!DuoTurns.panelFillsHost(932, 1356, 1168, 1712)) throw new AssertionError("Duo outer 2x fills Xiaomi 18");
+        if (!DuoTurns.panelFillsHost(1902, 1338, 2364, 1672)) throw new AssertionError("Duo inner 2x fills Xiaomi 18");
         // The MIX Fold 4 held like a book, its own way up: the picture a quarter turn.
         if (DuoTurns.pictureTurns(0, true, mixFold4) != 3) throw new AssertionError("MIX Fold 4 book");
         // Turned a quarter from that (rotation 1): the device on its side, the picture upright.

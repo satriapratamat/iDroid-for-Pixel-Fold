@@ -328,13 +328,32 @@ final class Kernel {
                 cmd.add("--dynamic-island");
                 cmd.add(islandMode);
             }
+        } else if (device == Device.DUO && !DuoDisplay.overrides(extra)) {
+            // The Duo's panels at the chosen scale, 2x by default: the outer as
+            // --phone-display, the inner as --panel2. The points never change, so
+            // SpringBoard's Duo layout, dock and status bar stay the Duo's own at
+            // either scale; only the pixels per point change. MobileGestalt caches
+            // the scale, so its cache is dropped when the scale changes, as the
+            // phone's is above (PhoneDisplay.refreshScale).
+            int scale = DuoDisplay.scale(c);
+            android.content.SharedPreferences prefs =
+                    c.getSharedPreferences(DuoDisplay.PREFS, Context.MODE_PRIVATE);
+            int previous = prefs.getInt("boot-scale", 0);
+            if (previous != scale) {
+                if (PhoneDisplay.refreshScale(root, previous, scale))
+                    prefs.edit().putInt("boot-scale", scale).commit();
+                else Log.w(TAG, "could not refresh MobileGestalt scale");
+            }
+            cmd.add("--phone-display");
+            cmd.add(DuoDisplay.outerSpec(c));
+            cmd.add("--panel2");
+            cmd.add(DuoDisplay.innerSpec(c));
         }
-        // A Duo draws at its own panels (DuoDisplay, fwprep's identity: outer 1398 x 2034,
-        // inner 2007 x 2853), so no --phone-display / --panel2 override is passed here:
-        // serving the host's own geometry was tried on the Pixel Fold and made SpringBoard
-        // lay the unfolded screen out as a portrait grid rotated onto a landscape screen.
-        // Letterboxing on a host whose screens differ is accepted. A --phone-display,
-        // --panel or --panel2 in ikernel.args still wins over the identity's panels.
+        // A Duo draws at its own panels (DuoDisplay): the outer at the chosen scale as
+        // --phone-display above and the inner as --panel2. Serving the host's own geometry
+        // was tried on the Pixel Fold and made SpringBoard lay the unfolded screen out as
+        // a portrait grid rotated onto a landscape screen. A --phone-display, --panel or
+        // --panel2 in ikernel.args still wins over the identity's panels.
         if (cpuDisplay) {
             // Drawn on the CPU there are no GPU options, --refresh included: at most ikernel's
             // default 60, whatever the screen allows, or Settings' refresh rate where lower.
