@@ -33,10 +33,12 @@ O=build/apk
 # The version, from git: the name is the last tag's ("v0.3" makes 0.3), with what came after
 # it as git describe says it ("0.3-2-gabc1234", "-dirty" with uncommitted changes); the code
 # is the number of commits, which only grows. Without git (a source archive) VERSION_NAME and
-# VERSION_CODE give them.
+# VERSION_CODE give them. The fork's tags are not v-prefixed (0.12.1-6-p-fold), so they are
+# matched too; only a checkout with no tag at all falls back to 0.0-unknown, which the
+# version tests (scripts/test_build_apk_version.py) expect.
 if [ -z "$VERSION_NAME" ]; then
-  VERSION_NAME="$(git describe --tags --match 'v[0-9]*' --dirty 2>/dev/null | sed 's/^v//')"
-  [ -n "$VERSION_NAME" ] || VERSION_NAME=0.13.0-p-fold
+  VERSION_NAME="$(git describe --tags --match 'v[0-9]*' --match '[0-9]*-p-fold' --dirty 2>/dev/null | sed 's/^v//')"
+  [ -n "$VERSION_NAME" ] || VERSION_NAME=0.0-unknown
 fi
 if [ -z "$VERSION_CODE" ]; then
   VERSION_CODE="$(git rev-list --count HEAD 2>/dev/null)" || VERSION_CODE=
