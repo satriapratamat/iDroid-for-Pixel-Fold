@@ -80,6 +80,12 @@ public class MainActivity extends Activity {
                     lastDisplayRotationState = state;
                     panel.syncRotation();
                 }
+                // A fold or unfold moves Android to the other screen, which a configuration
+                // change usually reports too -- but the display change is the surer signal,
+                // and the hinge is what tells iOS to move to the other panel. Without this
+                // re-tell, a fold the configuration change missed left iOS on the old panel.
+                // followDuoFold is a no-op off a Duo, and PanelLink.hinge drops a repeat.
+                followDuoFold();
             }
         }
     };

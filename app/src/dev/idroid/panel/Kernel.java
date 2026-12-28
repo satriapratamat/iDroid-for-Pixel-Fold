@@ -223,7 +223,7 @@ final class Kernel {
         boolean camera = device != Device.PHONE || !safe && panelPrefs.getBoolean(CameraLink.ENABLED, true);
         boolean packagesSetting = !safe && device == Device.PHONE
                 && panelPrefs.getBoolean(PackageBootstrap.ENABLED + device.model, false);
-        PhoneDisplay display = null, lighter = null;
+        PhoneDisplay display = null, lighter = null, duoDisplay = null;
         String macPanelSpec = null;
         if (device == Device.PHONE) {
             android.content.SharedPreferences prefs = c.getSharedPreferences(PhoneDisplay.PREFS, Context.MODE_PRIVATE);
@@ -337,6 +337,9 @@ final class Kernel {
             int quality = cpuDisplay ? 2 : prefs.getInt(PhoneDisplay.SCALE, 3);
             PhoneDisplay outer = new PhoneDisplay(PhoneDisplay.PIXEL_FOLD_OUTER, quality);
             PhoneDisplay inner = new PhoneDisplay(PhoneDisplay.PIXEL_FOLD_INNER, quality);
+            // The panel in use, for the camera hole below: the screen the phone boots
+            // on is the one whose cutout the status bar must clear.
+            duoDisplay = DuoDisplay.onUnfoldedScreen(c) ? inner : outer;
             if (!PhoneDisplay.overrides(extra) && !PhoneDisplay.panel(extra)) {
                 cmd.add("--phone-display");
                 cmd.add(outer.spec());
@@ -423,8 +426,14 @@ final class Kernel {
             LogShare.beforeBoot(home);
             Pin.wrap(cmd);  // S20: keep ikernel and its guests off the M5 cores (#1961)
             ProcessBuilder builder = new ProcessBuilder(cmd);
+            // The Duo gets the phone's camera hole too, for the panel in use: without
+            // it SpringBoard's status-bar dylib (kernel/proc.cpp) had no hole to clear,
+            // so the status bar drew over the Pixel Fold's camera. The hole is the
+            // boot screen's: a later fold or unfold does not re-tell it, and the inner
+            // screen's camera sits in the bezel, so it reports no cutout unfolded.
             String hole = device == Device.PHONE && (display != null || !PhoneDisplay.panel(extra))
-                    ? Device.cameraHole(c, display) : null;
+                    ? Device.cameraHole(c, display)
+                    : device == Device.DUO && duoDisplay != null ? Device.cameraHole(c, duoDisplay) : null;
             if (hole != null) builder.environment().put("IDROID_CAMERA_HOLE", hole);
             process = builder
                     .directory(home)
