@@ -49,6 +49,18 @@ public class GpuDriverTest {
         checkAttempt(panvkFirstPad.get(3), Gpu.Driver.PANVK, true, false, Gpu.Probe.EXPERIMENTAL);
         checkAttempt(panvkFirstPad.get(4), Gpu.Driver.SYSTEM, true, false, Gpu.Probe.YES);
         checkAttempt(panvkFirstPad.get(5), Gpu.Driver.SYSTEM, true, true, Gpu.Probe.APPS);
+        // An iPhone Duo gets the iPhone's small-floor and adapter attempts, in the same
+        // order, and no Turnip services attempt: without the system small floor it fell
+        // to apps-only compositing on the CPU while the iPhone 14 on the same phone
+        // drew its compositor on the GPU (the Duo graphics regression on Mali-G710).
+        List<Gpu.Attempt> duo = Gpu.attempts(Device.DUO, bundled, true, false);
+        if (duo.size() != 6) throw new AssertionError("unexpected Duo attempts: " + duo.size());
+        checkAttempt(duo.get(0), Gpu.Driver.TURNIP, false, false, Gpu.Probe.YES);
+        checkAttempt(duo.get(1), Gpu.Driver.SYSTEM, false, false, Gpu.Probe.YES);
+        checkAttempt(duo.get(2), Gpu.Driver.PANVK, false, false, Gpu.Probe.EXPERIMENTAL);
+        checkAttempt(duo.get(3), Gpu.Driver.SYSTEM, true, false, Gpu.Probe.YES);
+        checkAttempt(duo.get(4), Gpu.Driver.SYSTEM, true, true, Gpu.Probe.APPS);
+        checkAttempt(duo.get(5), Gpu.Driver.PANVK, true, false, Gpu.Probe.EXPERIMENTAL);
         List<Gpu.Attempt> panvkFirstAppsOnly = Gpu.attempts(Device.PHONE,
                 Arrays.asList(Gpu.Driver.PANVK, Gpu.Driver.SYSTEM), true, true);
         if (panvkFirstAppsOnly.size() != 5) throw new AssertionError("unexpected apps-only attempts with PanVK");
@@ -172,7 +184,9 @@ public class GpuDriverTest {
             throw new AssertionError("a previous attempt's capability must not promote the current one");
         if (adapter.effectiveProbe(Device.PAD, policy.appsOnly, log, 0) != Gpu.Probe.APPS
                 || adapter.effectiveProbe(Device.WATCH, policy.appsOnly, log, 0) != Gpu.Probe.APPS)
-            throw new AssertionError("adapter promotion is for phones");
+            throw new AssertionError("adapter promotion is for phones and Duos");
+        if (adapter.effectiveProbe(Device.DUO, policy.appsOnly, log, 0) != Gpu.Probe.YES)
+            throw new AssertionError("bridged adapter must enable Duo compositing");
         Gpu.Attempt unadapted = new Gpu.Attempt(Gpu.Driver.SYSTEM, true, false, Gpu.Probe.APPS);
         if (unadapted.effectiveProbe(Device.PHONE, policy.appsOnly, log, 0) != Gpu.Probe.APPS)
             throw new AssertionError("unadapted attempt must keep apps only");

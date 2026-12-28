@@ -426,9 +426,13 @@ final class Gpu {
         }
 
         // A phone's adapter that bridges ordered attachment access gives the iOS
-        // compositor its blends: backboardd draws with the GPU too.
+        // compositor its blends: backboardd draws with the GPU too. An iPhone Duo's
+        // compositor is the same backboardd, so the same bridged adapter promotes
+        // it the same way: without this the Duo fell to apps-only compositing on
+        // the CPU while the iPhone 14 on the same phone drew on the GPU.
         Probe effectiveProbe(Device device, boolean appsOnly, File log, long from) {
-            boolean full = probe == Probe.APPS && adapt && device == Device.PHONE
+            boolean full = probe == Probe.APPS && adapt
+                    && (device == Device.PHONE || device == Device.DUO)
                     && !appsOnly
                     && says(log, from, "ordered attachment access bridged");
             return full ? Probe.YES : probe;
@@ -502,7 +506,14 @@ final class Gpu {
                 && drivers.indexOf(Driver.PANVK) < drivers.indexOf(Driver.SYSTEM);
         if (device != Device.WATCH) {
             for (Driver driver : drivers) {
-                if (driver == Driver.SYSTEM && (device == Device.PHONE || device == Device.PAD))
+                // An iPhone Duo gets the iPhone's system small-floor attempt too: without
+                // it the Duo skipped straight from the full floor to the adapter's
+                // apps-only attempt, so backboardd composited on the CPU (Gpu.start adds
+                // --gpu-not backboardd) while the iPhone 14 on the same phone and driver
+                // drew its compositor on the GPU. That is the Duo graphics regression
+                // on a Mali-G710: same driver, same 3x, same refresh, CPU compositor.
+                if (driver == Driver.SYSTEM
+                        && (device == Device.PHONE || device == Device.PAD || device == Device.DUO))
                     order.add(new Attempt(Driver.SYSTEM, true, false, appsOnly ? Probe.APPS : Probe.YES));
                 else if (driver == Driver.PANVK && panvkBeforeSystem)
                     order.add(new Attempt(driver, true, false, appsOnly ? Probe.APPS : Probe.EXPERIMENTAL));
@@ -511,7 +522,9 @@ final class Gpu {
         // Try the system driver with the 1.3 adapter for Vulkan 1.1/1.2 devices before
         // settling for lower-tier fallbacks. Start with apps only; the probe log says
         // whether the adapter can bridge ordered attachment access for the compositor.
-        if (shim && device == Device.PHONE)
+        // The Duo takes this in the iPhone's place in the order, ahead of PanVK's
+        // small floor, as the phone does.
+        if (shim && (device == Device.PHONE || device == Device.DUO))
             order.add(new Attempt(Driver.SYSTEM, true, true, Probe.APPS));
         for (Driver driver : drivers) {
             if (device == Device.WATCH)
@@ -522,7 +535,7 @@ final class Gpu {
             } else if (device == Device.PHONE && driver != Driver.SYSTEM)
                 order.add(new Attempt(driver, true, false, Probe.SERVICES));
         }
-        if (shim && device != Device.PHONE)
+        if (shim && device != Device.PHONE && device != Device.DUO)
             order.add(new Attempt(Driver.SYSTEM, true, true, device == Device.MAC ? Probe.YES : Probe.APPS));
         return order;
     }
