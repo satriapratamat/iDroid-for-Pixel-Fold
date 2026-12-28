@@ -943,7 +943,7 @@ public final class SettingsActivity extends Activity {
         indexSetting(R.string.settings_download_connections,
                 "download connection firmware parallel 下载 连接数 固件 并行", Page.DEVICE,
                 R.drawable.ic_ui_home_device, grey);
-        boolean packagesVisible = phone;
+        boolean packagesVisible = phone || current == Device.DUO;
         if (packagesVisible) {
             indexSetting(R.string.settings_packages,
                     "irisin sileo cydia jailbreak procursus dpkg apt rootless 越狱 插件 包管理", Page.DEVICE,
@@ -1500,7 +1500,7 @@ public final class SettingsActivity extends Activity {
                 FirmwareConnectionChooser.label(this, FirmwareConnectionChooser.get(this)),
                 R.string.settings_download_connections_help,
                 v -> FirmwareConnectionChooser.show(this, ui, this::render));
-        if (Device.current(this) == Device.PHONE) {
+        if (Device.current(this) == Device.PHONE || Device.current(this) == Device.DUO) {
             android.content.SharedPreferences prefs = getSharedPreferences("panel", MODE_PRIVATE);
             String key = PackageBootstrap.ENABLED + Device.current(this).model;
             java.io.File home = Kernel.home(this);
