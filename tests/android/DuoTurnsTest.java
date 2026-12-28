@@ -72,6 +72,12 @@ public final class DuoTurnsTest {
         if (DuoTurns.panelFillsHost(2853, 2007, 2208, 1840)) throw new AssertionError("Duo inner fills Pixel Fold");
         if (!DuoTurns.panelFillsHost(1398, 2034, 1168, 1712)) throw new AssertionError("Duo outer fills Xiaomi 18");
         if (!DuoTurns.panelFillsHost(2853, 2007, 2364, 1672)) throw new AssertionError("Duo inner fills Xiaomi 18");
+        // The inner panel's picture is stretched to fill a host it does not fill, while
+        // SpringBoard still reads the Duo's panel: the Pixel Fold's inner, turned, but
+        // not a Xiaomi 18 Fold's, whose inner already fills its host. The outer panel
+        // is never stretched here: it keeps its letterbox on a Pixel Fold.
+        if (!DuoTurns.fillInnerPanel(2853, 2007, 2208, 1840)) throw new AssertionError("Pixel Fold inner fills");
+        if (DuoTurns.fillInnerPanel(2853, 2007, 2364, 1672)) throw new AssertionError("Xiaomi 18 inner fills");
         // The MIX Fold 4 held like a book, its own way up: the picture a quarter turn.
         if (DuoTurns.pictureTurns(0, true, mixFold4) != 3) throw new AssertionError("MIX Fold 4 book");
         // Turned a quarter from that (rotation 1): the device on its side, the picture upright.

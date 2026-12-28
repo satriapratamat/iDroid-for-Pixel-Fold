@@ -973,6 +973,16 @@ final class PanelView extends SurfaceView implements SurfaceHolder.Callback, Pan
         int frameWidth = rotated ? panelHeight : panelWidth;
         int frameHeight = rotated ? panelWidth : panelHeight;
         float displayAspect = rotated && aspect > 0f ? 1f / aspect : aspect;
+        // A Duo's inner panel on a host it does not fill (a Pixel Fold gen 1's): stretch
+        // the Duo's own picture to the host's edges instead of letterboxing it.
+        // SpringBoard still reads the Duo's panel and lays out its book layout for it;
+        // only the picture is stretched, anisotropically (DuoTurns.fillInnerPanel), and
+        // touches stay true to it: they are mapped from this rectangle, not the panel.
+        // The folded outer panel keeps its letterbox, and so does a panel that already
+        // fills its host (a Xiaomi 18 Fold's inner).
+        boolean duoInnerFill = duo && frameWidth > 0 && frameHeight > 0
+                && DuoDisplay.onUnfoldedScreen(getContext())
+                && DuoTurns.fillInnerPanel(frameWidth, frameHeight, width, height);
         float w = Math.min(width, height * displayAspect), h;
         if (watch) {
             w *= getContext() instanceof WatchActivity && ((WatchActivity) getContext()).isInPictureInPictureMode()
@@ -988,14 +998,14 @@ final class PanelView extends SurfaceView implements SurfaceHolder.Callback, Pan
             w = frameWidth;
             h = frameHeight;
         } else if (!watch && !mac && zoomButton == null
-                && (displayFill
+                && (displayFill || duoInnerFill
                     || Math.abs(width / displayAspect - height) <= width / (duo ? 80f : 320f)
                     || (aboveNavigationBar && PhoneDisplay.navigationSeam(width, height, w)))) {
             // A guest height rounded to an even point can leave a hairline at either edge.
             // Display fill also stretches to fill the active display when folding or unfolding live.
-            // An iPhone Duo's panels keep their own sizes, within a percent of the foldable's
-            // screens' shapes: they fill them too. On a Pixel Fold (gen 1) the panels are the
-            // host's own instead (DuoTurns), for the same reason: they fill it too.
+            // An iPhone Duo's panels keep their own sizes: where they are within a percent of
+            // the foldable's screens' shapes they fill them too, and where the inner panel
+            // does not fill its host, duoInnerFill above stretches its picture to the edges.
             w = width;
             h = height;
         }
