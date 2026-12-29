@@ -2831,10 +2831,9 @@ struct FrameInfo {
 FrameInfo g_frame_info;
 
 // Whether the display can tell when a swap was on the glass: where the GPU's host shows them.
-// Not with two built-in displays (an iPhone Duo's): the reports here are one queue, to one
-// client, of the swaps of the display shown, and those of the other one would go untold. Its
-// compositor's timer runs free there, as on a display that reports no timing.
-bool frame_info_told() { return gpu::has_host() && !gpu::kept_from_here() && !panel_width(1); }
+// With Duo routed through the direct GPU relay, enable glass-time pacing so QuartzCore locks
+// to Android's 60 Hz SurfaceFlinger beat instead of running free.
+bool frame_info_told() { return gpu::has_host() && !gpu::kept_from_here(); }
 
 // Whether the host tells nothing of the swaps it shows (carry_frame_info).
 bool frame_info_untold() {

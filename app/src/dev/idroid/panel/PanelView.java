@@ -1039,7 +1039,7 @@ final class PanelView extends SurfaceView implements SurfaceHolder.Callback, Pan
             // Right-aligned: the fill's crop comes off the left only. Centred, it would
             // cut the right-hand dock and the vertical status bar — on a Pixel Fold
             // 58 pt each side of the outer picture and 74 pt of the inner's, the
-            // status bar's column is 77 pt wide. Left-aligned instead, the outer
+            // status bar's column is 77 pt wide. Right-aligned instead, the outer
             // loses 116 pt of its left and the inner 148 pt: the leftmost icons and
             // widgets are cut, the dock and status bar stay whole. That is the price
             // of filling a screen of another shape; with Fill off, the picture is

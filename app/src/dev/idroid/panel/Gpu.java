@@ -263,10 +263,11 @@ final class Gpu {
                     if (panel != null)
                         Collections.addAll(cmd, "--mode", panel[0] + "x" + panel[1]);
                 }
-                // The Duo's two panels differ in size, and the host's display has one window, of
-                // the first one's (--mode): its pictures come over the panel link instead, which
-                // shows the panel of the screen in use (kernel/iokit.cpp's present).
-                if (a.probe != Probe.SERVICES && device != Device.DUO)
+                // Route the Duo through the direct AHardwareBuffer GPU relay as well:
+                // display_out.hpp describes each buffer's real width/height per kDisplayBuffer
+                // and display.c fires onFrameSize() on panel switches, avoiding the raw RGBA
+                // PanelLink copy (~1.37 GB/s at 3x / ~610 MB/s at 2x at 60 Hz).
+                if (a.probe != Probe.SERVICES)
                     Collections.addAll(cmd, "--display", libs + "/libidroidrelay.so");
                 String socket = newSocket(false);
                 cmd.add(socket);
