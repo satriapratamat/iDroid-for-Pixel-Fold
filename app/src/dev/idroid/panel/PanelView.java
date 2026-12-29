@@ -1014,41 +1014,14 @@ final class PanelView extends SurfaceView implements SurfaceHolder.Callback, Pan
                 && (displayFill
                     || Math.abs(width / displayAspect - height) <= width / (duo ? 80f : 320f)
                     || (aboveNavigationBar && PhoneDisplay.navigationSeam(width, height, w)))) {
-            if (duo) {
-                // Uniform fill: the smaller side fills the host and the other overflows,
-                // cropped by the view. On a Pixel Fold that is 2.75 host pixels per
-                // point on the inner (against 2.32 fitted) and 3.09 on the outer, so
-                // icons are 18% larger on the inner and 33% on the outer — but they
-                // keep their grid, a uniform scale cannot make them overlap; what it
-                // costs is the left edge, cropped below. At 3x the same points are
-                // cropped: the aspect mismatch, not the scale, decides it.
-                float fh = Math.max(height, width / displayAspect);
-                w = fh * displayAspect;
-                h = fh;
-            } else {
-                // A guest height rounded to an even point can leave a hairline at either edge.
-                // Display fill also stretches to fill the active display when folding or unfolding live.
-                // An iPhone Duo's panels keep their own sizes: where they are within a percent of
-                // the foldable's screens' shapes they fill them too, and where they do not,
-                // they letterbox (the bars are wallpaper-filled, not stretched).
-                w = width;
-                h = height;
-            }
+            // Fill edge-to-edge with zero crop on both Duo and Phone: SurfaceFlinger's HWC
+            // scales the zero-copy AHardwareBuffer directly, keeping 100% of SpringBoard's
+            // exact Duo layout visible (no cropped left icons, banners, widgets, or dock).
+            w = width;
+            h = height;
         }
         laidOutSize = hostSize;  // 0 where the rectangle is not made for the host's pictures
         float left = (width - w) / 2, top = (height - h) / 2;
-        if (duo && displayFill && !nativeSize) {
-            // Right-aligned: the fill's crop comes off the left only. Centred, it would
-            // cut the right-hand dock and the vertical status bar — on a Pixel Fold
-            // 58 pt each side of the outer picture and 74 pt of the inner's, the
-            // status bar's column is 77 pt wide. Right-aligned instead, the outer
-            // loses 116 pt of its left and the inner 148 pt: the leftmost icons and
-            // widgets are cut, the dock and status bar stay whole. That is the price
-            // of filling a screen of another shape; with Fill off, the picture is
-            // fitted instead, icons at their native size and nothing cut.
-            left = width - w;
-            top = (height - h) / 2;
-        }
         int l, t, r, b;
         PanelLink target;
         int[] panel = duo ? DuoDisplay.shown(getContext()) : null;
