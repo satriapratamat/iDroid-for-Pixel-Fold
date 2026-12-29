@@ -18,6 +18,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.UUID;
@@ -652,7 +653,18 @@ final class Gpu {
      */
     static List<Driver> orderDrivers(List<Driver> available, DriverMode pref, boolean preferTurnip,
                                      List<String> saved, String currentStamp, Device device) {
-        List<Driver> order = new ArrayList<>(available);
+        // Start from the canonical driver order (system, Turnip, PanVK), not the
+        // caller's order: drivers() already supplies it in that order, but a caller
+        // may hand the drivers in any order, and the choice / preference / remembered
+        // promotion below moves one driver to the front of that canonical order.
+        // Without this, a Duo on Auto with a remembered PanVK winner came back
+        // [TURNIP, SYSTEM] instead of [SYSTEM, TURNIP] — the CI failure
+        // "remembered PanVK promoted for Duo Auto" (GpuDriverTest.java:95).
+        List<Driver> order = new ArrayList<>();
+        for (Driver d : Arrays.asList(Driver.SYSTEM, Driver.TURNIP, Driver.PANVK))
+            if (available.contains(d)) order.add(d);
+        for (Driver d : available)
+            if (!order.contains(d)) order.add(d);
         if (device == Device.DUO && pref == DriverMode.AUTO) order.remove(Driver.PANVK);
         if (pref == DriverMode.SYSTEM) return order;
         Driver chosen = pref == DriverMode.TURNIP ? Driver.TURNIP
