@@ -7,7 +7,7 @@ import android.util.DisplayMetrics;
 import android.view.Display;
 
 /**
- * The iPhone Duo's inner panel only, declared landscape (2853 x 2007, 951 x 669 pt, 460 ppi, @3x):
+ * The iPhone Duo's inner panel only (2007 x 2853, 669 x 951 pt, 460 ppi, @3x):
  * iOS is told of one display, the inner one, and the outer panel is dropped
  * entirely. Its layout never fit the Pixel Fold this is built for (the Fold's
  * punch hole is top-centre, the Duo's is in the right corner, and its outer
@@ -15,18 +15,9 @@ import android.view.Display;
  * screen — so the outer layout and the fold transition are gone by
  * construction, and with one fixed-size display the Duo gets the iPhone 14's
  * zero-copy --display path (Gpu), instead of every frame being copied
- * pixel-by-pixel over the panel link. The panel was stored portrait
- * (2007 x 2853) and shown a quarter turn, and the turn-based fix for that
- * (8d7e2881, picture/device follow the screen's own turns) did not agree with
- * the screen on hardware — unfolded wide it stayed sideways, touch dead, and
- * it booted to the Apple logo again — so the panel itself is now declared
- * landscape and the picture needs no rotation when the phone is held wide.
- * Folded, the same landscape layout is shown fitted on the cover screen:
- * a landscape picture on a tall screen is sideways when the phone is held
- * tall, and upright when the folded phone is turned to landscape — the
- * picture stays fixed in space as the phone turns under it, as a phone's
- * does. Fill screen is unusable folded (it would crop far more than the
- * outer panel's 116 pt).
+ * pixel-by-pixel over the panel link. Folded, the same inner layout is shown
+ * fitted on the cover screen; Fill screen is unusable folded (it would crop
+ * far more than the outer panel's 116 pt).
  *
  * The inner panel is served at 3x by default. 2x is not offered any more: on
  * Satria's phone at 2x the icons collide, while at 3x they fit — hardware
@@ -36,18 +27,18 @@ import android.view.Display;
  * never change with the scale, so SpringBoard's layout, dock and status bar
  * stay the Duo's own; only the pixels per point change. Kernel passes the
  * inner panel at boot as --phone-display (identity::configure_display accepts
- * the inner panel's odd 669 pt height as its one exception, at its true
- * 460 ppi); the MobileGestalt marker is dropped and rebuilt when the scale
- * changes, as the phone's is. PanelView fits the picture by default
- * (wallpaper-filled bars, no letterbox black), and with Fill screen on fills
- * it at a uniform scale (no stretch, no letterbox): the picture is cropped
- * on its left, never on its right, so the dock and status bar stay whole —
- * on a Pixel Fold that crops 148 pt from the inner picture's left.
+ * the inner panel's odd 951 pt height as its one exception); the MobileGestalt
+ * marker is dropped and rebuilt when the scale changes, as the phone's is.
+ * PanelView fits the picture by default (wallpaper-filled bars, no letterbox
+ * black), and with Fill screen on fills it at a uniform scale (no stretch,
+ * no letterbox): the picture is cropped on its left, never on its right, so
+ * the right-hand dock and the vertical status bar stay whole — on a Pixel
+ * Fold that crops 148 pt from the inner picture's left.
  */
 final class DuoDisplay {
     /** The Duo's panels in points, and their pixels at 3x (the identity's sizes). */
-    static final int[] OUTER_POINTS = {466, 678}, INNER_POINTS = {951, 669};
-    static final int[] OUTER = {1398, 2034}, INNER = {2853, 2007};
+    static final int[] OUTER_POINTS = {466, 678}, INNER_POINTS = {669, 951};
+    static final int[] OUTER = {1398, 2034}, INNER = {2007, 2853};
     /** The render scale, in the same prefs as the Duo's screen notes: 3, fixed in this build. */
     static final String SCALE = "scale";
     static final int DEFAULT_SCALE = 3;
@@ -70,7 +61,7 @@ final class DuoDisplay {
         return atScale(INNER, scale(c));
     }
 
-    /** The inner panel as ikernel's --phone-display spec ("2853x2007@3" by default). */
+    /** The inner panel as ikernel's --phone-display spec ("2007x2853@3" by default). */
     static String innerSpec(Context c) {
         int[] p = innerPanel(c);
         return p[0] + "x" + p[1] + "@" + scale(c);
@@ -108,11 +99,12 @@ final class DuoDisplay {
 
     /**
      * The quarter turns the inner panel's picture is shown at for the Android screen's own
-     * (DuoTurns.innerOnlyPictureTurns), as PanelView takes them: the landscape panel is
-     * one quarter turn from a portrait panel's turns, so the picture is the screen's
-     * turns less one — no rotation when the phone is held wide, a quarter turn
-     * either way when it is held tall, and the same on the folded screen, where
-     * the landscape picture is sideways held tall and upright turned to landscape.
+     * (DuoTurns.innerOnlyPictureTurns), as PanelView takes them: the screen's own turns,
+     * folded or unfolded. The old bookTurns inference is gone — it read which screen was
+     * in use from prefs written at layout time, and could disagree with the screen in
+     * use by the time the picture was told, which is what turned the unfolded picture
+     * sideways and then upside down. The screen notes (unfolded-width, folded-long)
+     * go with it; the scale prefs stay (Kernel reads the boot scale from them).
      */
     static int pictureTurns(Context c, int screenTurns) {
         return DuoTurns.innerOnlyPictureTurns(screenTurns);

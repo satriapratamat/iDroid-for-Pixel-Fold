@@ -3201,7 +3201,7 @@ public final class SettingsActivity extends Activity {
     }
 
     /**
-     * The Duo's backing scale and its pixels, inner panel only, landscape: 3× (2853 x 2007),
+     * The Duo's backing scale and its pixels, inner panel only: 3× (2007 x 2853),
      * the same points either way. 2× is not offered: at 2× the icons collide on
      * the Fold, while at 3× they fit (hardware evidence, 2026-12-29), so the
      * Duo is fixed at 3× in this build. The no-clock warning is the iPhone's,

@@ -329,12 +329,11 @@ final class Kernel {
                 cmd.add(islandMode);
             }
         } else if (device == Device.DUO && !DuoDisplay.overrides(extra)) {
-            // The Duo's inner panel only, declared landscape at 3x: it goes as
-            // --phone-display, the main panel (identity::configure_display accepts
-            // its odd 669 pt height as its one exception, at its true 460 ppi).
-            // There is no --panel2 any more — the outer panel is dropped, and iOS
-            // is told of one display. The points never change, so SpringBoard's
-            // Duo layout, dock and status bar stay the Duo's own.
+            // The Duo's inner panel only, at 3x: it goes as --phone-display, the main
+            // panel (identity::configure_display accepts its odd 951 pt height as its
+            // one exception). There is no --panel2 any more — the outer panel is
+            // dropped, and iOS is told of one display. The points never change, so
+            // SpringBoard's Duo layout, dock and status bar stay the Duo's own.
             // MobileGestalt caches the scale, so its cache is dropped when the scale
             // changes, as the phone's is above (PhoneDisplay.refreshScale).
             int scale = DuoDisplay.scale(c);

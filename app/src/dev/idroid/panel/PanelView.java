@@ -990,7 +990,7 @@ final class PanelView extends SurfaceView implements SurfaceHolder.Callback, Pan
         // where a host does not fill them they letterbox, and the bars are filled with
         // wallpaper, not black (drawFill). With Fill screen on, the picture fills at a
         // uniform scale instead — no stretch, no letterbox — cropped on its left only,
-        // so the dock and status bar stay whole (see below, where
+        // so the right-hand dock and vertical status bar stay whole (see below, where
         // the fill's left is right-aligned). Stretching the picture to fill was tried
         // (v5) and reverted: it made circles and text about 16% narrower, which read
         // as the display shrinking.
@@ -1037,8 +1037,9 @@ final class PanelView extends SurfaceView implements SurfaceHolder.Callback, Pan
         float left = (width - w) / 2, top = (height - h) / 2;
         if (duo && displayFill && !nativeSize) {
             // Right-aligned: the fill's crop comes off the left only. Centred, it would
-            // cut 74 pt off each side of the inner picture on a Pixel Fold.
-            // Left-aligned instead, the inner loses 148 pt of its left: the
+            // cut the right-hand dock and the vertical status bar — on a Pixel Fold
+            // 74 pt each side of the inner picture, the status bar's column is 77 pt
+            // wide. Left-aligned instead, the inner loses 148 pt of its left: the
             // leftmost icons and widgets are cut, the dock and status bar stay whole.
             // That is the price of filling a screen of another shape; with Fill off,
             // the picture is fitted instead, icons at their native size and nothing cut.
