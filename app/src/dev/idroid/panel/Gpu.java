@@ -201,6 +201,16 @@ final class Gpu {
     }
 
     /**
+     * A Duo's --mode: the inner panel at the chosen scale (2007x2853 at 3x, 1338x1902 at 2x).
+     * The ring carries the inner panel's picture 1:1; the outer panel is the cover screen, and
+     * its picture scales to fit this ring when folded.
+     */
+    static String duoMode(Context c) {
+        int[] inner = DuoDisplay.innerPanel(c);
+        return inner[0] + "x" + inner[1];
+    }
+
+    /**
      * Starts the host and returns ikernel's options for a boot that draws with it; none
      * where there is no host to start. See attempts() for driver and compositor selection.
      * `lighter`: the iPhone's picture where the CPU draws it (Probe.cpuRendering), the one a
@@ -257,8 +267,16 @@ final class Gpu {
                 } else if (drawn != null) {
                     Collections.addAll(cmd, "--mode", drawn.mode());
                 } else if (device == Device.DUO) {
-                    int[] outer = DuoDisplay.outerPanel(c);
-                    Collections.addAll(cmd, "--mode", outer[0] + "x" + outer[1]);
+                    // The ring is the inner panel, not the outer: the guest draws the inner
+                    // panel's picture into it 1:1, and the app lays it out by that size
+                    // (PanelView, by DisplayLink.frameSize). At the outer size the inner picture
+                    // arrived scaled to ~0.71 of itself, so the Home Screen's grid sat in part
+                    // of the buffer, the widgets fell off it, and Pixel-Perfect showed the small
+                    // buffer 1:1 instead of filling or fitting the screen. The ring is one size
+                    // for the boot (same-size only), so the inner is chosen: the Duo is used
+                    // unfolded, and folded the outer picture scales to fit the inner ring, as the
+                    // inner did to the outer, complete, only larger.
+                    Collections.addAll(cmd, "--mode", duoMode(c));
                 } else if (device != Device.WATCH) {
                     int[] panel = panel(home);
                     if (panel != null)
