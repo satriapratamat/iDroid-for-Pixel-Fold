@@ -1003,7 +1003,9 @@ final class PanelView extends SurfaceView implements SurfaceHolder.Callback, Pan
             if (w >= 2 * panelWidth) w = (float) Math.floor(w / panelWidth) * panelWidth;
         }
         h = w / displayAspect;
-        boolean nativeSize = pixelPerfect && frameWidth > 0 && frameHeight > 0
+        // Ignore iPhone 14's Pixel-perfect display setting on Duo (the toggle is hidden on Duo,
+        // and when enabled it draws 2x/3x outer/inner frames 1:1 inside black bars and blocks Fill).
+        boolean nativeSize = !duo && pixelPerfect && frameWidth > 0 && frameHeight > 0
                 && frameWidth <= width && frameHeight <= height;
         if (nativeSize) {
             w = frameWidth;
@@ -1074,7 +1076,10 @@ final class PanelView extends SurfaceView implements SurfaceHolder.Callback, Pan
                 b = Math.min(height, b);
             }
             // Readers must see the transform and its fitted rectangle together.
-            if (panel != duoPanel) otherPanelSince = 0;
+            // Compare the Duo's panel by value, not by reference: DuoDisplay.shown()
+            // allocates a new int[] on every call.
+            if (panel == null || duoPanel == null || panel[0] != duoPanel[0] || panel[1] != duoPanel[1])
+                otherPanelSince = 0;
             duoPanel = panel;
             quarterTurns = q;
             toldTurns = deviceTurns;
