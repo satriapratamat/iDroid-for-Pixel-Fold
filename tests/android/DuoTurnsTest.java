@@ -60,21 +60,21 @@ public final class DuoTurnsTest {
             throw new AssertionError("Pixel Fold book device");
 
         // The Duo's own panels, on every host including a Pixel Fold (gen 1): outer
-        // 1398 x 2034 (466 x 678 pt), inner 2007 x 2853 (669 x 951 pt). The host-geometry
+        // 1398 x 2034 (466 x 678 pt), inner 2853 x 2007 landscape (951 x 669 pt). The host-geometry
         // panels (1080 x 2094 / 1836 x 2202) are gone: on hardware they made SpringBoard
         // lay the unfolded screen out as a portrait grid rotated onto a landscape screen,
         // widgets overlapping icons. On a Pixel Fold the Duo's own panels letterbox, and
         // that is accepted: outer 1398 x 2034 against 1080 x 2092 is a third wider,
-        // inner turned 2853 x 2007 against 2208 x 1840 a fifth wider, so they leave
+        // inner 2853 x 2007 against 2208 x 1840 a fifth wider, so they leave
         // bars PanelView fills with blurred wallpaper (drawFill), not black. On a
         // foldable the Duo's panels were made for they still fill: a Xiaomi 18 Fold's
-        // inner, turned, 2364 x 1672 against 2364 x 1672, and its outer.
+        // inner, 2364 x 1672 against 2364 x 1672, and its outer.
         if (DuoTurns.panelFillsHost(1398, 2034, 1080, 2092)) throw new AssertionError("Duo outer fills Pixel Fold");
         if (DuoTurns.panelFillsHost(2853, 2007, 2208, 1840)) throw new AssertionError("Duo inner fills Pixel Fold");
         if (!DuoTurns.panelFillsHost(1398, 2034, 1168, 1712)) throw new AssertionError("Duo outer fills Xiaomi 18");
         if (!DuoTurns.panelFillsHost(2853, 2007, 2364, 1672)) throw new AssertionError("Duo inner fills Xiaomi 18");
         // At 2x the panels are the same points at fewer pixels (DuoDisplay: outer
-        // 932 x 1356, inner 1338 x 1902, shown turned 1902 x 1338), so the aspect —
+        // 932 x 1356, inner 1902 x 1338 landscape), so the aspect —
         // and the letterbox — is unchanged: they still do not fill a Pixel Fold.
         if (DuoTurns.panelFillsHost(932, 1356, 1080, 2092)) throw new AssertionError("Duo outer 2x fills Pixel Fold");
         if (DuoTurns.panelFillsHost(1902, 1338, 2208, 1840)) throw new AssertionError("Duo inner 2x fills Pixel Fold");
@@ -85,35 +85,38 @@ public final class DuoTurnsTest {
         // Turned a quarter from that (rotation 1): the device on its side, the picture upright.
         if (DuoTurns.pictureTurns(1, true, mixFold4) != 0) throw new AssertionError("MIX Fold 4 turned");
 
-        // The inner-only Duo (one panel, display0): the picture follows the screen's own
-        // turns and iOS is told the same turns, folded or unfolded — picture, touch and
-        // the device iOS is told can never disagree about which way is up. The old
-        // two-panel mapping above put the unfolded picture a quarter turn from the
-        // screen (and a fold/unfold cycle could leave picture and device a half turn
-        // apart): on hardware that was sideways, then upside down, touch dead both
-        // times, while the folded screen — already the screen's own turns — was upright.
+        // The inner-only Duo (one panel, display0), declared landscape (2853 x 2007,
+        // 951 x 669 pt): a landscape panel is one quarter turn from a portrait
+        // panel's turns, so the picture is the screen's turns less one and iOS is
+        // told the same turns — picture, touch and the device iOS is told can
+        // never disagree about which way is up. The portrait panel's turn fix
+        // (picture following the screen's own turns) did not agree with the
+        // screen on hardware: unfolded wide it stayed sideways, touch dead.
         for (int q = 0; q < 4; q++) {
-            if (DuoTurns.innerOnlyPictureTurns(q) != q) throw new AssertionError("inner-only picture " + q);
-            if (DuoTurns.innerOnlyDeviceTurns(q) != q) throw new AssertionError("inner-only device " + q);
-            if (DuoTurns.innerOnlyDeviceTurns(DuoTurns.innerOnlyPictureTurns(q)) != q)
+            if (DuoTurns.innerOnlyPictureTurns(q) != ((q - 1) & 3))
+                throw new AssertionError("inner-only picture " + q);
+            if (DuoTurns.innerOnlyDeviceTurns(DuoTurns.innerOnlyPictureTurns(q))
+                    != DuoTurns.innerOnlyPictureTurns(q))
                 throw new AssertionError("inner-only picture/device disagree " + q);
-            // The folded turn is unchanged by the inner-only change.
-            if (DuoTurns.innerOnlyPictureTurns(q) != DuoTurns.pictureTurns(q, false, 0))
-                throw new AssertionError("inner-only folded turn changed " + q);
+            // The folded turn is one quarter turn from the portrait panel's
+            // folded turn: the landscape picture is sideways on the tall cover
+            // screen, upright when the folded phone is turned to landscape.
+            if (DuoTurns.innerOnlyPictureTurns(q) != ((DuoTurns.pictureTurns(q, false, 0) - 1) & 3))
+                throw new AssertionError("inner-only folded turn " + q);
         }
-        // Pixel Fold (gen 1), unfolded and held wide (screenTurns 1): the picture is
-        // landscape and upright — a half turn from the old two-panel picture (3) and
-        // the device a quarter turn from the old device (0), which together turn the
-        // net a quarter turn back to upright, the quarter turn the old build was
-        // sideways by. Held tall (screenTurns 2 where the inner display's own way
-        // up is landscape, 0 where it is portrait), the picture is portrait and
-        // upright, as a phone's is.
+        // Pixel Fold (gen 1), unfolded and held wide (screenTurns 1): the picture
+        // is landscape and upright, no rotation — a quarter turn from the old
+        // two-panel picture (3) and the same device iOS was told (0). Held tall
+        // (screenTurns 2 where the inner display's own way up is landscape, 0
+        // where it is portrait), the picture is a quarter turn either way, as
+        // a phone's is when it is turned on its side.
         int oldWidePicture = DuoTurns.pictureTurns(1, true, pixelFold);  // 3
         int oldWideDevice = (oldWidePicture + 1) & 3;                    // 0
-        if (DuoTurns.innerOnlyPictureTurns(1) != ((oldWidePicture + 2) & 3)
-                || DuoTurns.innerOnlyDeviceTurns(1) != ((oldWideDevice + 1) & 3))
+        if (DuoTurns.innerOnlyPictureTurns(1) != 0
+                || DuoTurns.innerOnlyPictureTurns(1) != ((oldWidePicture + 1) & 3)
+                || DuoTurns.innerOnlyDeviceTurns(DuoTurns.innerOnlyPictureTurns(1)) != oldWideDevice)
             throw new AssertionError("inner-only wide is not the old turns corrected");
-        if (DuoTurns.innerOnlyPictureTurns(2) != 2 || DuoTurns.innerOnlyPictureTurns(0) != 0)
+        if (DuoTurns.innerOnlyPictureTurns(2) != 1 || DuoTurns.innerOnlyPictureTurns(0) != 3)
             throw new AssertionError("Pixel Fold inner-only tall");
     }
 }

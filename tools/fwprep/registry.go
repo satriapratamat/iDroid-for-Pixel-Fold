@@ -1202,7 +1202,7 @@ const macRegistryVersion = "mac-13\n"
 const padRegistryVersion = "pad-12\n"
 
 // And of an iPhone Duo's.
-const duoRegistryVersion = "duo-7\n" // duo-7: inner panel only, dispsec dropped
+const duoRegistryVersion = "duo-8\n" // duo-8: inner panel declared landscape 2853x2007
 
 // stampFor is the version a registry made from this tree is stamped with.
 func stampFor(dt *dtNode) string {

@@ -256,11 +256,15 @@ int main() {
 
   // An iPhone Duo's own widths in points (DuoDisplay): outer 466, inner 669, at
   // either backing scale — 2x or 3x. The points never change.
-  // The inner-only Duo's main panel is the inner one (669 x 951 pt): its 951 pt
-  // height is odd, so it is the one exception to configure_display's even-points
-  // rule, accepted at either scale (1338 x 1902 @2, 2007 x 2853 @3) with the
-  // scale set correctly in both cases. The outer still goes as --phone-display
-  // on a two-panel Duo; on the inner-only Duo it is not served at all.
+  // The inner-only Duo's main panel is the inner one, declared landscape
+  // (951 x 669 pt): its 669 pt height is odd, so it is the one exception to
+  // configure_display's even-points rule, accepted at either scale
+  // (1902 x 1338 @2, 2853 x 2007 @3) with the scale set correctly in both
+  // cases and its true 460 ppi (the iPhone 14 formula would give 1121).
+  // The portrait form (669 x 951 pt) is still accepted, with the formula ppi,
+  // as it was the inner panel as the second display. The outer still goes as
+  // --phone-display on a two-panel Duo; on the inner-only Duo it is not
+  // served at all.
   expect("932x1356@2", true);     // Duo outer at 2x
   if (!identity::configure_display("932x1356@2") || identity::display_scale() != 2 ||
       identity::get().panel_width != 932 || identity::get().panel_height != 1356) {
@@ -274,12 +278,27 @@ int main() {
     fprintf(stderr, "FAIL 1338x1902@2 does not set the panel or the scale\n");
     ++failures;
   }
-  expect("2007x2853@3", true);    // Duo inner at 3x: same, the default
+  expect("2007x2853@3", true);    // Duo inner portrait at 3x: still accepted, not served
   if (!identity::configure_display("2007x2853@3") || identity::display_scale() != 3 ||
       identity::get().panel_width != 2007 || identity::get().panel_height != 2853) {
     fprintf(stderr, "FAIL 2007x2853@3 does not set the panel or the scale\n");
     ++failures;
   }
+  expect("1902x1338@2", true);    // Duo inner landscape at 2x: odd 669 pt height, the exception
+  if (!identity::configure_display("1902x1338@2") || identity::display_scale() != 2 ||
+      identity::get().panel_width != 1902 || identity::get().panel_height != 1338 ||
+      identity::get().panel_ppi != 460) {
+    fprintf(stderr, "FAIL 1902x1338@2 does not set the panel, the scale or the ppi\n");
+    ++failures;
+  }
+  expect("2853x2007@3", true);    // Duo inner landscape at 3x: same, the default
+  if (!identity::configure_display("2853x2007@3") || identity::display_scale() != 3 ||
+      identity::get().panel_width != 2853 || identity::get().panel_height != 2007 ||
+      identity::get().panel_ppi != 460) {
+    fprintf(stderr, "FAIL 2853x2007@3 does not set the panel, the scale or the ppi\n");
+    ++failures;
+  }
+  expect("2853x2007@2", false);   // 1426.5 pt: not a Duo width
   expect("1398x2034@2", false);   // 699 pt: not a Duo width
   expect("2007x2853@2", false);   // 1003.5 pt: not a Duo width
 

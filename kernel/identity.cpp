@@ -159,22 +159,30 @@ bool configure_display(const char* spec) {
   // serves at 2x by default (DuoDisplay) as well as at 3x. A height in pixels must be a
   // whole number of points times the scale, and even in points for every other width
   // (PhoneDisplay never makes an odd-point height). The Duo's inner panel is the one
-  // exception: 669 x 951 pt, 951 odd, and it is the inner-only Duo's main panel, so it
-  // is accepted at either scale (1338 x 1902 @2, 2007 x 2853 @3) — a height the panel
-  // already drew at as the second display (--panel2), so an odd pixel height is proven
-  // workable. Every other width keeps the even-points rule.
+  // exception, in both orientations: 669 x 951 pt portrait, 951 odd, and 951 x 669 pt
+  // landscape, 669 odd — the inner-only Duo declares it landscape (2853 x 2007 @3),
+  // so it is accepted at either scale (1902 x 1338 @2, 2853 x 2007 @3) — a height the
+  // panel already drew at as the second display (--panel2), so an odd pixel height is
+  // proven workable. The landscape form is also exempt from the height-range check,
+  // which is written for portrait panels. Every other width keeps the even-points rule.
+  // The ppi formula is calibrated for the iPhone 14's 1170 px width and gives 1121 for
+  // a 2853 px wide panel — past the 1000 this codebase itself caps a ppi at, and it
+  // would make GetDisplayArea report a 2.5 x 1.8 inch panel and widen the touch rim
+  // 2.4x — so the landscape inner gets its true 460 ppi instead. The portrait inner
+  // keeps the formula (789, as it ran on hardware) rather than changing a working path.
   unsigned w, h, scale;
   if (sscanf(spec, "%4ux%4u@%1u", &w, &h, &scale) != 3) return false;
-  for (unsigned points : {320u, 346u, 360u, 390u, 406u, 460u, 466u, 520u, 612u, 669u}) {
-    const bool duo_inner = points == 669 && w == points * scale && h == 951 * scale;
+  for (unsigned points : {320u, 346u, 360u, 390u, 406u, 460u, 466u, 520u, 612u, 669u, 951u}) {
+    const bool duo_inner = (points == 669 && w == points * scale && h == 951 * scale) ||
+                           (points == 951 && w == points * scale && h == 669 * scale);
     if ((scale == 2 || scale == 3) && w == points * scale && (duo_inner ? h % scale == 0 : h % (2 * scale) == 0) &&
-        h >= 2 * ((points * 11 + 10) / 20) * scale && h <= 2 * ((points * 5 + 2) / 4) * scale) {
+        (duo_inner || (h >= 2 * ((points * 11 + 10) / 20) * scale && h <= 2 * ((points * 5 + 2) / 4) * scale))) {
       char mode[32];
       snprintf(mode, sizeof mode, "%ux%u@%u", w, h, scale);
       if (strcmp(spec, mode)) continue;
       g_id.panel_width = w;
       g_id.panel_height = h;
-      g_id.panel_ppi = (460 * w + 585) / 1170;
+      g_id.panel_ppi = duo_inner && points == 951 ? 460 : (460 * w + 585) / 1170;
       g_scale = scale;
       return true;
     }

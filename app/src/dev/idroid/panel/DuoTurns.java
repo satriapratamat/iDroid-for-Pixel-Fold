@@ -13,16 +13,16 @@ package dev.idroid.panel;
  * its own way up (rotation 0); where its width (a Xiaomi 18 Fold's, 1672 x 2364 beside
  * 1168 x 1712), a quarter turn from it (rotation 270, as that one turns to be held so).
  *
- * The Duo's panels are its own on every host (DuoDisplay): 1398 x 2034 outer, 2007 x 2853
- * inner, both at 460 ppi and @3x, or at 2x where the user chose that scale (DuoDisplay:
- * 932 x 1356 / 1338 x 1902, the same points). Serving a host's own geometry instead was
+ * The Duo's panels are its own on every host (DuoDisplay): 1398 x 2034 outer, 2853 x 2007
+ * inner landscape, both at 460 ppi and @3x, or at 2x where the user chose that scale (DuoDisplay:
+ * 932 x 1356 / 1902 x 1338, the same points). Serving a host's own geometry instead was
  * tried on the Pixel Fold (gen 1) and failed on hardware — SpringBoard laid the unfolded
  * screen out as a portrait grid rotated onto a landscape screen, widgets overlapping icons —
  * so the Duo's own panels are served in points. PanelView fits them into the host screens
  * by default (the letterbox bars are filled with blurred wallpaper, PanelView.drawFill);
  * with Fill screen on it fills instead, at a uniform scale with the picture cropped on its
- * left only, so the right-hand dock and vertical status bar stay whole. Stretching the
- * picture to fill was tried (v5) and reverted: it made circles and text about 16%
+ * left only, so the dock and status bar stay whole. Stretching the picture to fill was
+ * tried (v5) and reverted: it made circles and text about 16%
  * narrower, which read as the display shrinking.
  *
  * The inner-only Duo does not use pictureTurns/bookTurns below: with one panel there is
@@ -41,25 +41,21 @@ final class DuoTurns {
 
     /**
      * The inner-only Duo's picture and device turns (DuoDisplay): the inner panel is now
-     * the only display (display0), so there is no second panel mounted a quarter turn
-     * from the device and no book to hold it against. The picture follows the screen's
-     * own turns, as a phone's does, and iOS is told the same turns — picture, touch
-     * and the device iOS is told can never disagree about which way is up.
-     *
-     * The old -1 in pictureTurns and +1 in deviceTurns compensated for display1's
-     * display-rotation 270, which went with the dispsec node when the outer panel
-     * was dropped: iOS no longer applies that rotation, so keeping the compensation
-     * put the unfolded picture a quarter turn from the screen (sideways, touch
-     * dead), and because pictureTurns and deviceTurns each re-read which screen
-     * was in use, a fold/unfold cycle could leave them a half turn apart
-     * (upside down, touch dead). The folded screen already used the screen's
-     * own turns and was upright; the unfolded one now does the same. The panel
-     * itself stays 2007 x 2853 portrait in the framebuffer: landscape comes
-     * from the turns, as on a portrait phone, not from swapping the panel
-     * spec (2853 x 2007 needs no configure_display exception, and none is made).
+     * the only display (display0), declared landscape (2853 x 2007, 951 x 669 pt), so
+     * there is no second panel mounted a quarter turn from the device and no book to
+     * hold it against. A landscape panel is one quarter turn from a portrait panel's
+     * turns, so the picture is the screen's turns less one: no rotation when the
+     * phone is held wide (the case Satria asked for — the portrait panel's turn
+     * fix, picture following the screen's own turns, did not agree with the
+     * screen on hardware: sideways, then upside down, touch dead), a quarter
+     * turn either way when it is held tall, and the same on the folded screen,
+     * where the landscape picture is sideways held tall and upright turned to
+     * landscape. iOS is told the same turns, so picture, touch and the device
+     * iOS is told can never disagree about which way is up. The picture stays
+     * fixed in space as the phone turns under it, as a phone's does.
      */
     static int innerOnlyPictureTurns(int screenTurns) {
-        return screenTurns & 3;
+        return (screenTurns - 1) & 3;
     }
 
     static int innerOnlyDeviceTurns(int pictureTurns) {
@@ -82,7 +78,7 @@ final class DuoTurns {
      * Whether a panel fills its host screen with no letterboxing: their shapes agree within
      * a percent, the tolerance PanelView allows a Duo's picture (width / 80) before it
      * stretches it to the screen with Display Fill; without that it letterboxes. The panel and the host are given as shown (turned alike):
-     * the inner panel, shown a quarter turn, is passed turned (2202 x 1836 on a Pixel Fold).
+     * the inner panel is landscape-native now, passed unturned (2853 x 2007 on a Pixel Fold).
      */
     static boolean panelFillsHost(int panelWidth, int panelHeight, int hostWidth, int hostHeight) {
         if (panelWidth <= 0 || panelHeight <= 0 || hostWidth <= 0 || hostHeight <= 0) return false;

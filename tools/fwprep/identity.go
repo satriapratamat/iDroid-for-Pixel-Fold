@@ -28,15 +28,19 @@ var panels = map[string][3]int{
 	"MacBookAir10,1": {2560, 1600, 227}, // MacBook Air 13" M1
 	// iPad mini (6th generation)
 	"iPad14,1": {1488, 2266, 326}, "iPad14,2": {1488, 2266, 326},
-	// iPhone Duo, inner panel only: the Duo's inner panel is the only display iOS
-	// is told of (2007 x 2853, 669 x 951 pt). The outer panel's layout never fit
-	// the Pixel Fold it is built for (its punch hole is top-centre, the Duo's is
-	// in the right corner, and its outer screen is taller), while the inner panel
-	// really matches the Duo's inner screen — so the outer panel is dropped
-	// entirely, and with one fixed-size display the Duo gets the iPhone 14's
-	// zero-copy --display path. There is no panels2 entry for it any more: the
-	// second panel (display1 / dispsec) is gone, not 0x0 (registry.go).
-	"iPhone19,4": {2007, 2853, 460},
+	// iPhone Duo, inner panel only, declared landscape: the Duo's inner panel is the only
+	// display iOS is told of (2853 x 2007, 951 x 669 pt). It was stored portrait
+	// (2007 x 2853) and shown a quarter turn, which the turn-based fix could not make
+	// agree with the screen on hardware (sideways, then upside down, touch dead), so
+	// the panel itself is now declared landscape and the picture needs no rotation
+	// when the phone is held wide. The outer panel's layout never fit the Pixel Fold
+	// it is built for (its punch hole is top-centre, the Duo's is in the right corner,
+	// and its outer screen is taller), while the inner panel really matches the Duo's
+	// inner screen — so the outer panel is dropped entirely, and with one fixed-size
+	// display the Duo gets the iPhone 14's zero-copy --display path. There is no
+	// panels2 entry for it any more: the second panel (display1 / dispsec) is gone,
+	// not 0x0 (registry.go).
+	"iPhone19,4": {2853, 2007, 460},
 }
 
 // The second built-in panel of a device that has one, at the first one's density.
