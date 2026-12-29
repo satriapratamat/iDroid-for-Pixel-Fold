@@ -206,7 +206,14 @@ final class Gpu {
      * its picture scales to fit this ring when folded.
      */
     static String duoMode(Context c) {
-        int[] inner = DuoDisplay.innerPanel(c);
+        return duoMode(DuoDisplay.scale(c));
+    }
+
+    /** The same, from the render scale alone: the pure function the test exercises, so it
+     * needs no Context — android.jar's Context constructor throws Stub! and a stub Context
+     * cannot be instantiated in this test harness. Any scale other than 3 is 2x, the default. */
+    static String duoMode(int scale) {
+        int[] inner = DuoDisplay.atScale(DuoDisplay.INNER, scale == 3 ? 3 : 2);
         return inner[0] + "x" + inner[1];
     }
 
