@@ -24,6 +24,8 @@ struct Identity {
   // hw.cpusubtype and the host's: arm64e (2), or arm64e_x1 (12) where the firmware is built for
   // it (an iPhone Duo's). LaunchServices takes an app whose slices the CPU cannot run for one
   // that "needs to be updated", and every app of such a firmware is arm64e_x1.
+  // The architecture subtype reported by hw.cpusubtype and host_info: arm64e (2) on the
+  // existing firmwares, arm64e_x1 (12) on an Armv9.5 firmware.
   uint32_t cpu_subtype = 2;
   // kern.bootargs: what iBoot passes the kernel. An iPhone Duo's SpringBoard uses its inner
   // panel only with display-support=3 there (SBFBootArgs displaySupportEquals3).
@@ -47,6 +49,7 @@ const Identity& get();
 // Whether the root is a phone's (the firmware iDroid was made for), a watch's, an Apple TV's, or a Mac's.
 bool phone();
 bool watch();
+bool vision();  // Monocular Apple Vision Pro (N301AP).
 bool homeview();
 bool tv();  // tvOS family, including HomeView
 bool mac();

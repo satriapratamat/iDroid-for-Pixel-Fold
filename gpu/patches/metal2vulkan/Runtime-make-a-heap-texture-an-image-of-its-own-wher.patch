@@ -22,10 +22,10 @@ Signed-off-by: tiiime <kjxstar@gmail.com>
  1 file changed, 52 insertions(+), 4 deletions(-)
 
 diff --git a/crates/metal2vulkan-runtime/src/texture.rs b/crates/metal2vulkan-runtime/src/texture.rs
-index f6c94f03b1ed60852a98a633f1946c3196e11790..f4c7bb5a24f3e2c3af961417841d8f0ed0f9d5f8 100644
+index 39c181ef801a576f1ae192abacfdf95a26077416..e2f5701b201e9d37980fa58b53587d5060951fc6 100644
 --- a/crates/metal2vulkan-runtime/src/texture.rs
 +++ b/crates/metal2vulkan-runtime/src/texture.rs
-@@ -2323,7 +2323,31 @@ impl Device {
+@@ -2996,7 +2996,31 @@ impl Device {
          }
          let (requirements, dedicated) = self.heap_image_requirements(descriptor)?;
          let private = MemoryClass::Private;
@@ -58,7 +58,7 @@ index f6c94f03b1ed60852a98a633f1946c3196e11790..f4c7bb5a24f3e2c3af961417841d8f0e
      }
  
      /// The memory requirements of the device's image of `descriptor`, and whether the device
-@@ -2775,9 +2799,15 @@ impl Device {
+@@ -3458,9 +3482,15 @@ impl Device {
              let (requirements, dedicated) = self.heap_image_requirements(descriptor)?;
              if !core.unified_memory()
                  || block.memory.is_exported_dmabuf()
@@ -75,7 +75,7 @@ index f6c94f03b1ed60852a98a633f1946c3196e11790..f4c7bb5a24f3e2c3af961417841d8f0e
                  heap_place(heap, offset, fit, block.memory.base(), block.memory.len)?;
                  return Ok(Source::HeapOwn(block, heap));
              }
-@@ -2787,6 +2817,14 @@ impl Device {
+@@ -3470,6 +3500,14 @@ impl Device {
                  pixel_format: descriptor.pixel_format,
              }));
          }
@@ -90,18 +90,18 @@ index f6c94f03b1ed60852a98a633f1946c3196e11790..f4c7bb5a24f3e2c3af961417841d8f0e
          Ok(Source::Heap(block, heap, offset))
      }
  
-@@ -7331,8 +7369,8 @@ enum Source<'a> {
+@@ -8186,8 +8224,8 @@ enum Source<'a> {
      /// A block, a heap's range of it, and the texture's offset in the heap.
      Heap(Arc<Block>, HeapRange, u64),
      /// A heap's block and range, for an image of its own in device memory: a Shared heap's where
--    /// the image cannot share it, and a `Memoryless` descriptor's in any heap
+-    /// the image cannot share it, and a `Memoryless` or `Stencil8` descriptor's in any heap
 -    /// ([`Device::new_heap_texture`]).
 +    /// the image cannot share it, one whose image the heap's memory does not take, and a
-+    /// `Memoryless` descriptor's in any heap ([`Device::new_heap_texture`]).
++    /// `Memoryless` or `Stencil8` descriptor's in any heap ([`Device::new_heap_texture`]).
      HeapOwn(Arc<Block>, HeapRange),
      /// A buffer, the texture's offset in it, its rows' pitch, and what the making does where the
      /// device's linear image does not take it.
-@@ -7463,6 +7501,16 @@ fn heap_fit(
+@@ -8321,6 +8359,16 @@ fn heap_fit(
      })
  }
  

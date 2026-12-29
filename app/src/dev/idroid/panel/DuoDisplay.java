@@ -33,11 +33,9 @@ import android.view.Display;
  * inner); identity::configure_display accepts the Duo's outer point width (466) at either
  * scale, and the inner (669 pt, 951 pt tall, odd) goes as --panel2, which takes pixels only.
  * PanelView fits the picture by default (wallpaper-filled bars, no letterbox black), and
- * with Fill screen on fills it at a uniform scale (no stretch, no letterbox): the picture
- * is cropped on its left, never on its right, so the right-hand dock and the vertical
- * status bar stay whole — on a Pixel Fold that crops 116 pt from the outer picture's left
- * and 148 pt from the inner's (both scales, the aspect mismatch is the same), which is the
- * price of filling a screen of another shape.
+ * with Fill screen on fills it edge to edge with no crop: the whole stock Duo layout stays
+ * visible — widgets on the left, app icons on the right, dock and status bar whole — at the
+ * price of a stretch to the screen's shape, about 18% wider on the inner screen.
  */
 final class DuoDisplay {
     /** The Duo's panels in points, and their pixels at 3x (the identity's sizes). */
