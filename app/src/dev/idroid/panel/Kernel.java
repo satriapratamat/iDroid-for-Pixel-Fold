@@ -439,13 +439,8 @@ final class Kernel {
             String hole = device == Device.PHONE && (display != null || !PhoneDisplay.panel(extra))
                     ? Device.cameraHole(c, display) : null;
             if (hole != null) builder.environment().put("IDROID_CAMERA_HOLE", hole);
-            // A Duo with Fill screen on gets the split Home Screen layout (HomeLayout):
-            // widgets on the left half unfolded, app icons on the right in 4 columns
-            // plus the dock, icons scaled down. The dylib reads it at SpringBoard
-            // start, so it applies at the next iOS boot, not live.
-            if (device == Device.DUO && c.getSharedPreferences(PhoneDisplay.PREFS, Context.MODE_PRIVATE)
-                    .getBoolean(PhoneDisplay.DISPLAY_FILL, false))
-                builder.environment().put("IDROID_DUO_SPLIT", "1");
+            // Keep SpringBoard on the exact stock Duo layout even when Fill screen is ON:
+            // PanelView fills edge-to-edge without cropping, so no split/offset is needed.
             process = builder
                     .directory(home)
                     .redirectErrorStream(true)
