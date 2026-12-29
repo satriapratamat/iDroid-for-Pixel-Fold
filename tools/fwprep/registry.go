@@ -619,13 +619,18 @@ func buildRegistryWithIdentity(dt *dtNode, camera bool, devID *deviceIdentity) *
 			}))
 	} else {
 		services = append(services, hidService(id, "touchscreen", "Touchscreen", 0x0D, 0x04, vDict{{"DisplayIntegrated", vBool(true)}}))
-		// An iPhone Duo's second panel has its own touch sensor (the device tree's multi-touch2),
-		// which backboardd ties to that panel's display by the display's identity (displayUUID,
-		// its framebuffer's IOMFBUUID): its touches land on the inner panel's scenes.
-		if cstr(m) == duoDevice {
-			services = append(services, hidService(id, "touchscreen2", "Touchscreen", 0x0D, 0x04, vDict{
-				{"DisplayIntegrated", vBool(true)}, {"displayUUID", vStr(displayUUID(dt, 1))}}))
-		}
+		// No second digitizer on the inner-only Duo: its second panel is gone, so
+		// touchscreen2 (the device tree's multi-touch2, tied by displayUUID to the
+		// inner panel's display) must go with it. It was left behind when the panel
+		// was dropped, and it is the dead-touch bug: backboardd ties a digitizer to
+		// a display by that displayUUID, so it opens touchscreen2 for the inner
+		// panel — the only display iOS is told of — while ikernel's
+		// panel_touchscreen() sends the host's touches to "touchscreen" (the shown
+		// display is 0, not 1), whose queue backboardd never opened. The touches
+		// are dropped silently and the picture is fine, which is exactly the
+		// hardware symptom in every inner-only build (touch worked in the
+		// two-panel build, where touchscreen2 was the inner panel's own). One
+		// display, one digitizer, as a normal iPhone has.
 		services = append(services, hidService(id, "buttons", "Buttons", 0x0C, 0x01, nil))
 	}
 	// The watch panel feeds the raw accelerometer without locationd.
