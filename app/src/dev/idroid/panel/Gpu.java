@@ -470,7 +470,7 @@ final class Gpu {
         List<Attempt> order = attempts(policy.device, drivers(c, home, policy, saved, currentStamp),
                 shim, policy.appsOnly, cpuAllowed(c, home));
         if (home != null)
-            promoteRemembered(order, saved, currentStamp);
+            promoteRemembered(order, saved, currentStamp, policy.device, policy.driver);
         return order;
     }
 
@@ -482,8 +482,18 @@ final class Gpu {
     }
 
     static void promoteRemembered(List<Attempt> order, List<String> record, String currentStamp) {
+        promoteRemembered(order, record, currentStamp, null, null);
+    }
+
+    static void promoteRemembered(List<Attempt> order, List<String> record, String currentStamp,
+                                  Device device, DriverMode mode) {
         if (order.isEmpty() || record.size() < 3 || !currentStamp.equals(record.get(1))) return;
         String savedDriver = record.get(0), savedMode = record.get(2);
+        // A Duo on Auto never promotes a remembered PanVK winner: a PanVK win from
+        // before this fix (or from a probe) would otherwise put PanVK's small floor
+        // first on the next boot and defeat the System-small lock-in below. An
+        // explicit PanVK choice keeps its promotion, as does every other device.
+        if (device == Device.DUO && mode == DriverMode.AUTO && Driver.PANVK.id.equals(savedDriver)) return;
         if (savedMode.isEmpty() || !order.get(0).driver.id.equals(savedDriver)) return;
         for (int i = 1; i < order.size(); i++) {
             Attempt a = order.get(i);
@@ -497,18 +507,24 @@ final class Gpu {
 
     static List<Attempt> attempts(Device device, List<Driver> drivers, boolean shim, boolean appsOnly) {
         List<Attempt> order = new ArrayList<>();
-        // A Duo on Mali: PanVK's full-floor attempt must not win before the system
-        // small floor is tried. On Mali-G710 PanVK passes the full floor, so it won
-        // at 120 Hz with RenderBox on the CPU (RB_DISABLE_GPU=1), while the iPhone 14
-        // on the same phone wins the system small floor at 60 Hz with backboardd on
-        // the GPU and is smooth. Defer PanVK's full attempt, for a Duo only, until
-        // after the system small floor — unless PanVK is first in the drivers list,
-        // which is what an explicit PanVK choice (Settings -> GPU Driver -> PanVK)
-        // or a remembered PanVK winner asks for; that choice keeps PanVK first.
-        boolean duoDeferPanvk = device == Device.DUO && drivers.contains(Driver.PANVK)
+        // A Duo on Auto never tries PanVK at all. On Mali-G710 PanVK passes the
+        // full floor, so it won at 120 Hz with RenderBox on the CPU
+        // (RB_DISABLE_GPU=1), while the iPhone 14 on the same phone wins the
+        // system small floor at 60 Hz with backboardd on the GPU and is smooth.
+        // The v4 deferral only held PanVK's full attempt until after the system
+        // small floor, but a remembered PanVK winner — promoted first by
+        // orderDrivers() — defeated it, and the deferred attempt still ran
+        // whenever the system small floor failed to listen. Dropping PanVK
+        // outright for a Duo on Auto locks the system small floor in. PanVK
+        // first in the drivers list is an explicit PanVK choice (Settings ->
+        // GPU Driver -> PanVK) or a remembered winner under that choice, and
+        // keeps PanVK: the drop is for Auto only, not for a user who asked
+        // for PanVK. drivers() already leaves PanVK out of a Duo's Auto list;
+        // this also holds where a caller hands PanVK in directly.
+        boolean duoDropPanvk = device == Device.DUO && drivers.contains(Driver.PANVK)
                 && drivers.indexOf(Driver.PANVK) != 0;
         for (Driver driver : drivers) {
-            if (duoDeferPanvk && driver == Driver.PANVK) continue;
+            if (duoDropPanvk && driver == Driver.PANVK) continue;
             Probe mode = driver == Driver.PANVK ? Probe.EXPERIMENTAL : Probe.YES;
             order.add(new Attempt(driver, false, false, appsOnly ? Probe.APPS : mode));
         }
@@ -532,7 +548,7 @@ final class Gpu {
                 if (driver == Driver.SYSTEM
                         && (device == Device.PHONE || device == Device.PAD || device == Device.DUO))
                     order.add(new Attempt(Driver.SYSTEM, true, false, appsOnly ? Probe.APPS : Probe.YES));
-                else if (driver == Driver.PANVK && panvkBeforeSystem)
+                else if (driver == Driver.PANVK && !duoDropPanvk && panvkBeforeSystem)
                     order.add(new Attempt(driver, true, false, appsOnly ? Probe.APPS : Probe.EXPERIMENTAL));
             }
         }
@@ -540,18 +556,18 @@ final class Gpu {
         // settling for lower-tier fallbacks. Start with apps only; the probe log says
         // whether the adapter can bridge ordered attachment access for the compositor.
         // The Duo takes this in the iPhone's place in the order, ahead of PanVK's
-        // small floor, as the phone does. A deferred PanVK full attempt (a Duo whose
-        // drivers do not put PanVK first) goes just before it, so PanVK is still
-        // the fallback where the system small floor fails.
-        if (duoDeferPanvk)
-            order.add(new Attempt(Driver.PANVK, false, false, appsOnly ? Probe.APPS : Probe.EXPERIMENTAL));
+        // small floor, as the phone does. There is no deferred PanVK full attempt
+        // any more: a Duo on Auto drops PanVK outright (above), so the adapter is
+        // the fallback where the system small floor fails — if it cannot bridge
+        // ordered attachment access either, iOS is drawn apps-only on the CPU
+        // rather than on PanVK at 120 Hz.
         if (shim && (device == Device.PHONE || device == Device.DUO))
             order.add(new Attempt(Driver.SYSTEM, true, true, Probe.APPS));
         for (Driver driver : drivers) {
             if (device == Device.WATCH)
                 order.add(new Attempt(driver, true, false, Probe.APPS));
             else if (driver == Driver.PANVK) {
-                if (!panvkBeforeSystem)
+                if (!duoDropPanvk && !panvkBeforeSystem)
                     order.add(new Attempt(driver, true, false, appsOnly ? Probe.APPS : Probe.EXPERIMENTAL));
             } else if (device == Device.PHONE && driver != Driver.SYSTEM)
                 order.add(new Attempt(driver, true, false, Probe.SERVICES));
@@ -601,11 +617,16 @@ final class Gpu {
         available.add(Driver.SYSTEM);
         if (hasDriver(c, Driver.TURNIP)) available.add(Driver.TURNIP);
         DriverMode pref = policy.driver;
-        if (includePanvk(hasDriver(c, Driver.PANVK), hasMaliKbase(), pref))
+        // A Duo on Auto never tries PanVK: PanVK passes the full floor on
+        // Mali-G710 and wins at 120 Hz with RenderBox on the CPU, and a
+        // remembered PanVK winner would otherwise put it first again. An
+        // explicit PanVK choice still offers it, as on every other device.
+        if (!(policy.device == Device.DUO && pref == DriverMode.AUTO)
+                && includePanvk(hasDriver(c, Driver.PANVK), hasMaliKbase(), pref))
             available.add(Driver.PANVK);
         boolean preferTurnip = available.contains(Driver.TURNIP)
                 && preferTurnip(home, saved, currentStamp, policy.device, prefersTurnipSoc());
-        return orderDrivers(available, pref, preferTurnip, saved, currentStamp);
+        return orderDrivers(available, pref, preferTurnip, saved, currentStamp, policy.device);
     }
 
     /**
@@ -616,13 +637,23 @@ final class Gpu {
         return packaged && (maliKbase || mode == DriverMode.PANVK);
     }
 
+    static List<Driver> orderDrivers(List<Driver> available, DriverMode pref, boolean preferTurnip,
+                                     List<String> saved, String currentStamp) {
+        return orderDrivers(available, pref, preferTurnip, saved, currentStamp, null);
+    }
+
     /**
      * Applies the user's driver choice, the Turnip SoC preference and the last driver that
      * took the device, in that order. Returns a new list; the inputs are not modified.
+     * The device-aware form is the one drivers() uses: a Duo on Auto never has PanVK
+     * in its list, so a remembered PanVK winner cannot be promoted first there.
+     * A null device keeps the old behaviour (every other device, and the tests
+     * that call the 5-argument form for a phone or iPad).
      */
     static List<Driver> orderDrivers(List<Driver> available, DriverMode pref, boolean preferTurnip,
-                                     List<String> saved, String currentStamp) {
+                                     List<String> saved, String currentStamp, Device device) {
         List<Driver> order = new ArrayList<>(available);
+        if (device == Device.DUO && pref == DriverMode.AUTO) order.remove(Driver.PANVK);
         if (pref == DriverMode.SYSTEM) return order;
         Driver chosen = pref == DriverMode.TURNIP ? Driver.TURNIP
                 : pref == DriverMode.PANVK ? Driver.PANVK : null;
