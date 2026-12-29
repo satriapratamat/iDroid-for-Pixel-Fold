@@ -256,17 +256,21 @@ final class Gpu {
                 } else if (drawn != null) {
                     Collections.addAll(cmd, "--mode", drawn.mode());
                 } else if (device == Device.DUO) {
-                    int[] outer = DuoDisplay.outerPanel(c);
-                    Collections.addAll(cmd, "--mode", outer[0] + "x" + outer[1]);
+                    int[] shown = DuoDisplay.shown(c);
+                    Collections.addAll(cmd, "--mode", shown[0] + "x" + shown[1]);
                 } else if (device != Device.WATCH) {
                     int[] panel = panel(home);
                     if (panel != null)
                         Collections.addAll(cmd, "--mode", panel[0] + "x" + panel[1]);
                 }
-                // The Duo's two panels differ in size, and the host's display has one window, of
-                // the first one's (--mode): its pictures come over the panel link instead, which
-                // shows the panel of the screen in use (kernel/iokit.cpp's present).
-                if (a.probe != Probe.SERVICES && device != Device.DUO)
+                // The Duo is inner-panel only, so the host's display has one window, of
+                // the one panel's size (--mode above): its pictures go to the display
+                // the iPhone 14's way, over the relay, with no pixel-by-pixel copy
+                // over the panel link. The panel link still runs underneath as the
+                // fallback: where the host's display lets go of a picture, the kernel
+                // falls through to it (kernel/iokit.cpp's present), so a GPU picture
+                // that fails shows as the link's picture, not a black screen.
+                if (a.probe != Probe.SERVICES)
                     Collections.addAll(cmd, "--display", libs + "/libidroidrelay.so");
                 String socket = newSocket(false);
                 cmd.add(socket);

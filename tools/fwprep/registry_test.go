@@ -533,9 +533,11 @@ func TestBacklightControl(t *testing.T) {
 	}
 }
 
-// A framebuffer on each built-in display pipe (disp0, an iPhone Duo's dispsec), and no pipe
-// without one: IOMobileFramebuffer waits for a framebuffer of each display-subsystem node it
-// counts (a DisplayPort pipe's dispext0 has none).
+// A framebuffer on each built-in display pipe, and no pipe without one:
+// IOMobileFramebuffer waits for a framebuffer of each display-subsystem node it
+// counts (a DisplayPort pipe's dispext0 has none). An iPhone Duo is inner-panel
+// only: its second pipe, dispsec, is dropped from the tree (registry.go), so for
+// a Duo only disp0 is a pipe and only it has a framebuffer.
 func TestAFramebufferOnEachDisplayPipe(t *testing.T) {
 	pipe := func(name, kind string) *dtNode {
 		return &dtNode{props: []dtProp{{name: "name", value: []byte(name + "\x00")},
@@ -561,10 +563,10 @@ func TestAFramebufferOnEachDisplayPipe(t *testing.T) {
 		}
 	}
 	walk(buildRegistry(dt, false))
-	if !slices.Equal(pipes, []string{"disp0", "dispsec"}) {
-		t.Errorf("display pipes %v, want [disp0 dispsec]", pipes)
+	if !slices.Equal(pipes, []string{"disp0"}) {
+		t.Errorf("display pipes %v, want [disp0]", pipes)
 	}
-	if !slices.Equal(framebuffers, []string{"disp0/disp0", "dispsec/dispsec"}) {
+	if !slices.Equal(framebuffers, []string{"disp0/disp0"}) {
 		t.Errorf("framebuffers %v, want one on each pipe, named as it", framebuffers)
 	}
 }

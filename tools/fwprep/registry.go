@@ -695,8 +695,16 @@ func buildRegistryWithIdentity(dt *dtNode, camera bool, devID *deviceIdentity) *
 	// display-subsystem and ext-display-subsystem nodes and, in each process that asks for the
 	// main display (SpringBoard, backboardd, ...), waits until as many framebuffers are
 	// published or a timeout passes: on a Duo the pipe made the Home Screen come about 20 s later.
+	// The inner-only Duo's second pipe (dispsec) is dropped the same way: iOS is told of one
+	// display only, the inner panel, so its framebuffer must not be counted either — a node
+	// left in the tree with no framebuffer would be waited on the same way, and a framebuffer
+	// for a 0x0 second display is worse. The node is dropped from the tree, not merely left
+	// without a framebuffer below.
 	if tv || cstr(m) == duoDevice {
 		drop(tree, "dispext0")
+	}
+	if cstr(m) == duoDevice {
+		drop(tree, "dispsec")
 	}
 	if find(tree, "disp0") == nil && tv {
 		if armIO := find(tree, "arm-io"); armIO != nil {
@@ -718,10 +726,10 @@ func buildRegistryWithIdentity(dt *dtNode, camera bool, devID *deviceIdentity) *
 		}
 	}
 	// Display: a framebuffer service on each of the DeviceTree's built-in display pipes, where
-	// IOMobileFramebuffer.framework looks for device_type and the panel properties: disp0's,
-	// and an iPhone Duo's second panel's (dispsec), which the kernel tells apart by name.
-	// The framework names a built-in display by its service's "primary": none or 0, "primary";
-	// N, "primary-N" (the second panel's, 1).
+	// IOMobileFramebuffer.framework looks for device_type and the panel properties: disp0's.
+	// (An iPhone Duo used to have a second panel's, dispsec; the inner-only Duo drops that
+	// node above, so iOS sees one display.) The framework names a built-in display by its
+	// service's "primary": none or 0, "primary"; N, "primary-N" (the second panel's, 1).
 	for i, pipe := range []string{"disp0", "dispsec"} {
 		if node := find(tree, pipe); node != nil {
 			props := vDict{{"IOClass", vStr("IOMobileFramebufferShim")}, {"IOProviderClass", vStr("AppleARMIODevice")},
@@ -1194,7 +1202,7 @@ const macRegistryVersion = "mac-13\n"
 const padRegistryVersion = "pad-12\n"
 
 // And of an iPhone Duo's.
-const duoRegistryVersion = "duo-6\n"
+const duoRegistryVersion = "duo-7\n" // duo-7: inner panel only, dispsec dropped
 
 // stampFor is the version a registry made from this tree is stamped with.
 func stampFor(dt *dtNode) string {

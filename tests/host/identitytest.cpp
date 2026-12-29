@@ -255,10 +255,12 @@ int main() {
   expect("1080x02340@3", false);  // not written as PhoneDisplay writes it
 
   // An iPhone Duo's own widths in points (DuoDisplay): outer 466, inner 669, at
-  // either backing scale — 2x by default, 3x where chosen. The points never change.
-  // Only the outer goes as --phone-display (the main panel): the inner's 951 pt
-  // height is odd, so configure_display refuses it as a display spec, and it goes
-  // as --panel2 instead, which takes pixels only (kernel/main.cpp).
+  // either backing scale — 2x or 3x. The points never change.
+  // The inner-only Duo's main panel is the inner one (669 x 951 pt): its 951 pt
+  // height is odd, so it is the one exception to configure_display's even-points
+  // rule, accepted at either scale (1338 x 1902 @2, 2007 x 2853 @3) with the
+  // scale set correctly in both cases. The outer still goes as --phone-display
+  // on a two-panel Duo; on the inner-only Duo it is not served at all.
   expect("932x1356@2", true);     // Duo outer at 2x
   if (!identity::configure_display("932x1356@2") || identity::display_scale() != 2 ||
       identity::get().panel_width != 932 || identity::get().panel_height != 1356) {
@@ -266,8 +268,18 @@ int main() {
     ++failures;
   }
   expect("1398x2034@3", true);    // Duo outer at 3x
-  expect("1338x1902@2", false);   // Duo inner at 2x: odd 951 pt height, --panel2 only
-  expect("2007x2853@3", false);   // Duo inner at 3x: same
+  expect("1338x1902@2", true);    // Duo inner at 2x: odd 951 pt height, the exception
+  if (!identity::configure_display("1338x1902@2") || identity::display_scale() != 2 ||
+      identity::get().panel_width != 1338 || identity::get().panel_height != 1902) {
+    fprintf(stderr, "FAIL 1338x1902@2 does not set the panel or the scale\n");
+    ++failures;
+  }
+  expect("2007x2853@3", true);    // Duo inner at 3x: same, the default
+  if (!identity::configure_display("2007x2853@3") || identity::display_scale() != 3 ||
+      identity::get().panel_width != 2007 || identity::get().panel_height != 2853) {
+    fprintf(stderr, "FAIL 2007x2853@3 does not set the panel or the scale\n");
+    ++failures;
+  }
   expect("1398x2034@2", false);   // 699 pt: not a Duo width
   expect("2007x2853@2", false);   // 1003.5 pt: not a Duo width
 

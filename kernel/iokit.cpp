@@ -81,13 +81,12 @@ uint32_t g_panel2_width = 0;
 uint32_t g_panel2_height = 0;
 
 namespace {
-// The built-in displays: disp0's framebuffer, the main display, and an iPhone Duo's second
-// one (its inner panel, dispsec). Each is switched on and off by itself; the panel link
-// shows one of them, and with it the power the link tells the app: the one the hinge says
-// (the host's screen in use: the outer panel shut, the inner one open) while it is on, else
-// the one switched on last (a Duo's system turns the panel it leaves off). A Duo's system
-// also switches on and draws the panel it is not on in a fold's transition, ahead of the
-// swap, which the link does not show the host's screen.
+// The built-in displays: disp0's framebuffer, the main display, and a second one
+// where the device has one (an iPhone Duo used to have its inner panel on
+// dispsec; the inner-only Duo has one display only). Each is switched on and
+// off by itself; the panel link shows one of them, and with it the power the
+// link tells the app: the one the hinge says while it is on, else the one
+// switched on last.
 constexpr int kDisplays = 2;
 struct Displays {
   std::atomic<bool> on[kDisplays];
