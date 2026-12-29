@@ -2185,10 +2185,9 @@ public final class SettingsActivity extends Activity {
         }
         if (current == Device.DUO) {
             // The Duo's Rendering quality, 1:1 with the iPhone 14's (PhoneDisplay):
-            // 3x, fixed in this build — at 2x the icons collide on the Fold, at 3x
-            // they fit (hardware evidence, 2026-12-29). The points never change
-            // with the scale, so the Duo layout, dock and status bar stay the
-            // Duo's own at either scale; only the pixels per point change.
+            // 2x by default, so it is lighter, 3x where chosen. The points never
+            // change with the scale, so the Duo layout, dock and status bar stay
+            // the Duo's own at either scale; only the pixels per point change.
             // Applies at the next iPhone boot, as the phone's does.
             android.content.SharedPreferences duoPrefs =
                     getSharedPreferences(DuoDisplay.PREFS, MODE_PRIVATE);
@@ -3201,26 +3200,28 @@ public final class SettingsActivity extends Activity {
     }
 
     /**
-     * The Duo's backing scale and its pixels, inner panel only: 3× (2007 x 2853),
-     * the same points either way. 2× is not offered: at 2× the icons collide on
-     * the Fold, while at 3× they fit (hardware evidence, 2026-12-29), so the
-     * Duo is fixed at 3× in this build. The no-clock warning is the iPhone's,
-     * carried over until hardware proves the Duo's clock at 2× — it does not
-     * apply at 3×, where the Duo's status-bar provider is chosen by the
-     * screen's size in points (StatusBar.m duoProvider), which does not change
-     * with the scale.
+     * The Duo's backing scale and its pixels, outer / inner: 2× by default (932 x 1356 /
+     * 1338 x 1902), 3× where chosen (1398 x 2034 / 2007 x 2853), the same points either way.
+     * The no-clock warning is the iPhone's, carried over until hardware proves the Duo's
+     * clock at 2×: the Duo's status-bar provider is chosen by the screen's size in points
+     * (StatusBar.m duoProvider), which does not change with the scale, so the round-battery
+     * bar should still be given where SpringBoard's own choice answers Nil — but
+     * SpringBoard's own choice at 2×, where its inner provider is named for the 3× pixel
+     * width (Split2007), is not verifiable from this code, so the warning stays.
      */
     private String duoQualityLabel(int scale) {
+        int[] outer = DuoDisplay.atScale(DuoDisplay.OUTER, scale);
         int[] inner = DuoDisplay.atScale(DuoDisplay.INNER, scale);
-        return scale + "× · " + inner[0] + "x" + inner[1];
+        String label = scale + "× · " + outer[0] + "x" + outer[1] + " / " + inner[0] + "x" + inner[1];
+        return scale == 2 ? label + " · " + getString(R.string.phone_quality_no_clock) : label;
     }
 
-    /** The Duo's render scale: 3×, fixed. Applies at the next iPhone boot. */
+    /** The Duo's render scale: 2× (lighter, default) or 3×. Applies at the next iPhone boot. */
     private void chooseDuoScale(android.content.SharedPreferences prefs) {
         int now = DuoDisplay.scale(this);
-        String[] labels = {duoQualityLabel(3)};
-        ui.choose(getString(R.string.phone_quality), labels, 0, which -> {
-            int scale = 3;
+        String[] labels = {duoQualityLabel(2), duoQualityLabel(3)};
+        ui.choose(getString(R.string.phone_quality), labels, now == 3 ? 1 : 0, which -> {
+            int scale = which == 1 ? 3 : 2;
             if (scale == now) return;
             prefs.edit().putInt(DuoDisplay.SCALE, scale).apply();
             render();

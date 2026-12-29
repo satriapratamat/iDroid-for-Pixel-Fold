@@ -619,18 +619,13 @@ func buildRegistryWithIdentity(dt *dtNode, camera bool, devID *deviceIdentity) *
 			}))
 	} else {
 		services = append(services, hidService(id, "touchscreen", "Touchscreen", 0x0D, 0x04, vDict{{"DisplayIntegrated", vBool(true)}}))
-		// No second digitizer on the inner-only Duo: its second panel is gone, so
-		// touchscreen2 (the device tree's multi-touch2, tied by displayUUID to the
-		// inner panel's display) must go with it. It was left behind when the panel
-		// was dropped, and it is the dead-touch bug: backboardd ties a digitizer to
-		// a display by that displayUUID, so it opens touchscreen2 for the inner
-		// panel — the only display iOS is told of — while ikernel's
-		// panel_touchscreen() sends the host's touches to "touchscreen" (the shown
-		// display is 0, not 1), whose queue backboardd never opened. The touches
-		// are dropped silently and the picture is fine, which is exactly the
-		// hardware symptom in every inner-only build (touch worked in the
-		// two-panel build, where touchscreen2 was the inner panel's own). One
-		// display, one digitizer, as a normal iPhone has.
+		// An iPhone Duo's second panel has its own touch sensor (the device tree's multi-touch2),
+		// which backboardd ties to that panel's display by the display's identity (displayUUID,
+		// its framebuffer's IOMFBUUID): its touches land on the inner panel's scenes.
+		if cstr(m) == duoDevice {
+			services = append(services, hidService(id, "touchscreen2", "Touchscreen", 0x0D, 0x04, vDict{
+				{"DisplayIntegrated", vBool(true)}, {"displayUUID", vStr(displayUUID(dt, 1))}}))
+		}
 		services = append(services, hidService(id, "buttons", "Buttons", 0x0C, 0x01, nil))
 	}
 	// The watch panel feeds the raw accelerometer without locationd.
@@ -700,16 +695,8 @@ func buildRegistryWithIdentity(dt *dtNode, camera bool, devID *deviceIdentity) *
 	// display-subsystem and ext-display-subsystem nodes and, in each process that asks for the
 	// main display (SpringBoard, backboardd, ...), waits until as many framebuffers are
 	// published or a timeout passes: on a Duo the pipe made the Home Screen come about 20 s later.
-	// The inner-only Duo's second pipe (dispsec) is dropped the same way: iOS is told of one
-	// display only, the inner panel, so its framebuffer must not be counted either — a node
-	// left in the tree with no framebuffer would be waited on the same way, and a framebuffer
-	// for a 0x0 second display is worse. The node is dropped from the tree, not merely left
-	// without a framebuffer below.
 	if tv || cstr(m) == duoDevice {
 		drop(tree, "dispext0")
-	}
-	if cstr(m) == duoDevice {
-		drop(tree, "dispsec")
 	}
 	if find(tree, "disp0") == nil && tv {
 		if armIO := find(tree, "arm-io"); armIO != nil {
@@ -731,10 +718,10 @@ func buildRegistryWithIdentity(dt *dtNode, camera bool, devID *deviceIdentity) *
 		}
 	}
 	// Display: a framebuffer service on each of the DeviceTree's built-in display pipes, where
-	// IOMobileFramebuffer.framework looks for device_type and the panel properties: disp0's.
-	// (An iPhone Duo used to have a second panel's, dispsec; the inner-only Duo drops that
-	// node above, so iOS sees one display.) The framework names a built-in display by its
-	// service's "primary": none or 0, "primary"; N, "primary-N" (the second panel's, 1).
+	// IOMobileFramebuffer.framework looks for device_type and the panel properties: disp0's,
+	// and an iPhone Duo's second panel's (dispsec), which the kernel tells apart by name.
+	// The framework names a built-in display by its service's "primary": none or 0, "primary";
+	// N, "primary-N" (the second panel's, 1).
 	for i, pipe := range []string{"disp0", "dispsec"} {
 		if node := find(tree, pipe); node != nil {
 			props := vDict{{"IOClass", vStr("IOMobileFramebufferShim")}, {"IOProviderClass", vStr("AppleARMIODevice")},
@@ -1207,7 +1194,7 @@ const macRegistryVersion = "mac-13\n"
 const padRegistryVersion = "pad-12\n"
 
 // And of an iPhone Duo's.
-const duoRegistryVersion = "duo-7\n" // duo-7: inner panel only, dispsec dropped
+const duoRegistryVersion = "duo-6\n"
 
 // stampFor is the version a registry made from this tree is stamped with.
 func stampFor(dt *dtNode) string {

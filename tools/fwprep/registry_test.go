@@ -533,38 +533,9 @@ func TestBacklightControl(t *testing.T) {
 	}
 }
 
-// An inner-panel-only iPhone Duo has one display, so it has one digitizer:
-// the second panel's touchscreen2 was left behind when the panel was
-// dropped, and it is the dead-touch bug — backboardd ties a digitizer to a
-// display by its displayUUID, so it opens touchscreen2 for the inner panel
-// while ikernel sends the host's touches to "touchscreen", whose queue
-// backboardd never opened. A two-panel Duo is gone; a normal iPhone has
-// one touchscreen and no touchscreen2.
-func TestDuoHasOneTouchscreen(t *testing.T) {
-	dt := &dtNode{props: []dtProp{{name: "model", value: []byte(duoDevice + "\x00")}}}
-	var touchscreens []string
-	var walk func(n *regNode)
-	walk = func(n *regNode) {
-		if page, _ := n.props.get("PrimaryUsagePage"); page == vNum(0x0D) {
-			if usage, _ := n.props.get("PrimaryUsage"); usage == vNum(0x04) {
-				touchscreens = append(touchscreens, n.name)
-			}
-		}
-		for _, c := range n.children {
-			walk(c)
-		}
-	}
-	walk(buildRegistry(dt, false))
-	if !slices.Equal(touchscreens, []string{"touchscreen"}) {
-		t.Errorf("Duo touchscreens %v, want [touchscreen]", touchscreens)
-	}
-}
-
-// A framebuffer on each built-in display pipe, and no pipe without one:
-// IOMobileFramebuffer waits for a framebuffer of each display-subsystem node it
-// counts (a DisplayPort pipe's dispext0 has none). An iPhone Duo is inner-panel
-// only: its second pipe, dispsec, is dropped from the tree (registry.go), so for
-// a Duo only disp0 is a pipe and only it has a framebuffer.
+// A framebuffer on each built-in display pipe (disp0, an iPhone Duo's dispsec), and no pipe
+// without one: IOMobileFramebuffer waits for a framebuffer of each display-subsystem node it
+// counts (a DisplayPort pipe's dispext0 has none).
 func TestAFramebufferOnEachDisplayPipe(t *testing.T) {
 	pipe := func(name, kind string) *dtNode {
 		return &dtNode{props: []dtProp{{name: "name", value: []byte(name + "\x00")},
@@ -590,10 +561,10 @@ func TestAFramebufferOnEachDisplayPipe(t *testing.T) {
 		}
 	}
 	walk(buildRegistry(dt, false))
-	if !slices.Equal(pipes, []string{"disp0"}) {
-		t.Errorf("display pipes %v, want [disp0]", pipes)
+	if !slices.Equal(pipes, []string{"disp0", "dispsec"}) {
+		t.Errorf("display pipes %v, want [disp0 dispsec]", pipes)
 	}
-	if !slices.Equal(framebuffers, []string{"disp0/disp0"}) {
+	if !slices.Equal(framebuffers, []string{"disp0/disp0", "dispsec/dispsec"}) {
 		t.Errorf("framebuffers %v, want one on each pipe, named as it", framebuffers)
 	}
 }

@@ -28,27 +28,19 @@ var panels = map[string][3]int{
 	"MacBookAir10,1": {2560, 1600, 227}, // MacBook Air 13" M1
 	// iPad mini (6th generation)
 	"iPad14,1": {1488, 2266, 326}, "iPad14,2": {1488, 2266, 326},
-	// iPhone Duo, inner panel only: the Duo's inner panel is the only display iOS
-	// is told of (2007 x 2853, 669 x 951 pt). The outer panel's layout never fit
-	// the Pixel Fold it is built for (its punch hole is top-centre, the Duo's is
-	// in the right corner, and its outer screen is taller), while the inner panel
-	// really matches the Duo's inner screen — so the outer panel is dropped
-	// entirely, and with one fixed-size display the Duo gets the iPhone 14's
-	// zero-copy --display path. There is no panels2 entry for it any more: the
-	// second panel (display1 / dispsec) is gone, not 0x0 (registry.go).
-	"iPhone19,4": {2007, 2853, 460},
+	// iPhone Duo: the outer panel, the one the device tree's display0 (surface-type 1) and
+	// MobileGestalt's main screen describe. The inner one is panels2's.
+	"iPhone19,4": {1398, 2034, 460},
 }
 
-// The second built-in panel of a device that has one, at the first one's density.
-// An iPhone Duo used to have one (its inner panel, display1, on dispsec); the
-// inner-only Duo has none, so this map no longer lists iPhone19,4.
-var panels2 = map[string][2]int{}
+// The second built-in panel of a device that has one, at the first one's density: an iPhone
+// Duo's inner panel (display1, surface-type 2), the framebuffer on the device tree's dispsec.
+var panels2 = map[string][2]int{"iPhone19,4": {2007, 2853}}
 
 // What the kernel is booted with (kern.bootargs) where the system needs some: an iPhone Duo's
-// SpringBoard moved to the inner panel as the phone opened only with display-support=3
+// SpringBoard moves to the inner panel as the phone opens only with display-support=3
 // (SpringBoardFoundation's SBFBootArgs displaySupportEquals3; Core Animation's
-// CADeviceGetDisplaySupport takes 3 for none). The inner-only Duo's main panel already is
-// the inner one, so no move is needed; the arg is kept as it was, not re-decided here.
+// CADeviceGetDisplaySupport takes 3 for none), and without it stays on the outer one.
 var bootArgs = map[string]string{"iPhone19,4": "display-support=3"}
 
 // The CPU subtype of the firmwares built for another than arm64e (2): an iPhone Duo's is

@@ -156,18 +156,11 @@ bool configure_display(const char* spec) {
   // Pixel Fold gen 1 outer 17.4:9 and inner 6:5) through 21:9, or 22.5:9 when Immersive is on.
   // Its WIDTHS are these (PhoneDisplayTest and tests/host/identitytest.cpp check both sides),
   // plus an iPhone Duo's own widths in points: its outer 466 and inner 669, which the Duo
-  // serves at 2x by default (DuoDisplay) as well as at 3x. A height in pixels must be a
-  // whole number of points times the scale, and even in points for every other width
-  // (PhoneDisplay never makes an odd-point height). The Duo's inner panel is the one
-  // exception: 669 x 951 pt, 951 odd, and it is the inner-only Duo's main panel, so it
-  // is accepted at either scale (1338 x 1902 @2, 2007 x 2853 @3) — a height the panel
-  // already drew at as the second display (--panel2), so an odd pixel height is proven
-  // workable. Every other width keeps the even-points rule.
+  // serves at 2x by default (DuoDisplay) as well as at 3x.
   unsigned w, h, scale;
   if (sscanf(spec, "%4ux%4u@%1u", &w, &h, &scale) != 3) return false;
   for (unsigned points : {320u, 346u, 360u, 390u, 406u, 460u, 466u, 520u, 612u, 669u}) {
-    const bool duo_inner = points == 669 && w == points * scale && h == 951 * scale;
-    if ((scale == 2 || scale == 3) && w == points * scale && (duo_inner ? h % scale == 0 : h % (2 * scale) == 0) &&
+    if ((scale == 2 || scale == 3) && w == points * scale && h % (2 * scale) == 0 &&
         h >= 2 * ((points * 11 + 10) / 20) * scale && h <= 2 * ((points * 5 + 2) / 4) * scale) {
       char mode[32];
       snprintf(mode, sizeof mode, "%ux%u@%u", w, h, scale);

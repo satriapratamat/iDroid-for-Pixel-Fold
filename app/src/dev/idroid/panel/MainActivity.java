@@ -81,10 +81,10 @@ public class MainActivity extends Activity {
                     panel.syncRotation();
                 }
                 // A fold or unfold moves Android to the other screen, which a configuration
-                // change usually reports too -- but the display change is the surer signal.
-                // followDuoFold is a no-op off a Duo, and on one it re-tells the display's
-                // quarter turns (the inner-only Duo has one panel, so the hinge tells
-                // iOS nothing any more).
+                // change usually reports too -- but the display change is the surer signal,
+                // and the hinge is what tells iOS to move to the other panel. Without this
+                // re-tell, a fold the configuration change missed left iOS on the old panel.
+                // followDuoFold is a no-op off a Duo, and PanelLink.hinge drops a repeat.
                 followDuoFold();
             }
         }
@@ -1348,21 +1348,14 @@ public class MainActivity extends Activity {
      * (DuoHinge), kept on the side of the screen in use, or without the sensor the screen in use
      * alone, flat for the unfolded screen and shut for the folded one. iOS moves to the inner
      * panel or the outer one by itself as the phone opens or closes.
-     *
-     * The inner-only Duo has one panel, so there is nothing to move to: the hinge is dead
-     * input and is not told any more (tellDuoHinge/DuoHinge below are kept, unused, so a
-     * future two-panel Duo can bring them back). What followDuoFold still does is re-tell
-     * the display's quarter turns, which the inner panel's picture still needs as the
-     * foldable moves between its screens.
      */
     private void followDuoFold() {
         if (link == null || Device.current(this) != Device.DUO) return;
+        tellDuoHinge();
         link.retellQuarterTurns();
     }
 
     private void tellDuoHinge() {
-        // Unused on the inner-only Duo: the hinge sensor is not started (onStart),
-        // so this is never called. Kept for a future two-panel Duo.
         if (link == null) return;
         boolean inner = DuoDisplay.onUnfoldedScreen(this);
         link.hinge(duoHinge != null ? duoHinge.told(inner) : inner ? 180f : 0f, inner);
@@ -1553,9 +1546,10 @@ public class MainActivity extends Activity {
         volumeHandler.removeCallbacks(stopLinkWhenLockSettles);  // back: the link stays
         linkRetiring = false;
         if (watch && panel != null && link != null) timerWake = new WatchTimerWake(this, panel, link);
-        // No hinge sensor on the inner-only Duo: with one panel there is nothing
-        // for the hinge to move iOS to (followDuoFold, above). DuoHinge and
-        // tellDuoHinge are kept, unused, for a future two-panel Duo.
+        if (Device.current(this) == Device.DUO) {
+            if (duoHinge == null) duoHinge = new DuoHinge(this, this::tellDuoHinge);
+            duoHinge.start();
+        }
         if (displayManager != null) {
             if (Build.VERSION.SDK_INT >= 36) registerDisplayListenerApi36();
             else displayManager.registerDisplayListener(displayListener, volumeHandler);
