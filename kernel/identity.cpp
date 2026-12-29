@@ -99,7 +99,8 @@ bool configure_device_model(const char* model) {
 
 bool model_overridden() { return g_model_overridden; }
 
-bool sync_mobilegestalt_mode(const char* root, unsigned width, unsigned height, bool dynamic_island) {
+bool sync_mobilegestalt_mode(const char* root, unsigned width, unsigned height, bool dynamic_island,
+                             unsigned width2, unsigned height2) {
   if (!root || !ios()) return false;
   std::string d(root);
   while (d.size() > 1 && d.back() == '/') d.pop_back();
@@ -111,7 +112,7 @@ bool sync_mobilegestalt_mode(const char* root, unsigned width, unsigned height, 
       "/private/var/containers/Shared/SystemGroup/systemgroup.com.apple.mobilegestaltcache"
       "/Library/Caches/com.apple.MobileGestalt.plist";
 
-  char last[96] = {};
+  char last[128] = {};
   bool had_marker = false;
   if (FILE* f = fopen(marker.c_str(), "r")) {
     had_marker = true;
@@ -130,13 +131,18 @@ bool sync_mobilegestalt_mode(const char* root, unsigned width, unsigned height, 
     return false;
   }
 
-  char mode[96];
+  // The second panel, where there is one (an iPhone Duo's inner one): the marker is only
+  // ever compared with its own previous value, so a panel2-only change invalidates the
+  // MobileGestalt cache where a marker without it would not.
+  char p2[32] = {};
+  if (width2 && height2) snprintf(p2, sizeof p2, "|%ux%u", width2, height2);
+  char mode[128];
   if (!model_overridden()) {
-    snprintf(mode, sizeof mode, "%ux%u@%u%s\n", width, height, display_scale(),
-             dynamic_island ? " island" : "");
+    snprintf(mode, sizeof mode, "%ux%u@%u%s%s\n", width, height, display_scale(),
+             dynamic_island ? " island" : "", p2);
   } else {
-    snprintf(mode, sizeof mode, "%ux%u@%u%s|%s|v2\n", width, height, display_scale(),
-             dynamic_island ? " island" : "", get().machine);
+    snprintf(mode, sizeof mode, "%ux%u@%u%s%s|%s|v2\n", width, height, display_scale(),
+             dynamic_island ? " island" : "", p2, get().machine);
   }
   if (!had_marker || strcmp(last, mode) != 0) {
     if (unlink(cache.c_str()) == 0 || errno == ENOENT) {
