@@ -154,31 +154,13 @@ static id blended(unsigned long options, id location) {
 //   * the grid is 4 portrait columns by 4 portrait rows: 4 icons down the host's
 //     height, 4 across its width, and the dock as its own column on the host's right
 //     makes 5 across in all (4 for the app grid, 1 for the dock), as asked;
-//   * icons and widgets are scaled to 0.72 of the stock Duo size (Satria's
-//     25-30% downscale: a 60 pt icon becomes 43 pt), so 4 columns fit the
-//     right half comfortably without colliding. The stock size is read from
-//     the configuration itself, never assumed: each grid size class's icon
-//     image info is multiplied by 0.72 and rounded to whole points, as
-//     blended() rounds the default class, so the icon cache still finds
-//     them. Widget frames are built from those grid size classes — a widget
-//     is a number of icon cells, so its frame shrinks with them (there is
-//     no separate widget-size selector in this configuration; the widget
-//     content margins below are scaled by the same factor so the content
-//     inside stays inside the smaller frame); the content inside a widget
-//     is drawn by its extension at the new frame size.
-//   * the widget zone stays inside the left half: with 4 rows over the
-//     803 pt visible height the row pitch is about 201 pt, so a 2-row
-//     widget spans about 402 pt of the 951 pt width — 42%, under the 45%
-//     cap (428 pt) — starting at the visible edge (portrait top + 148),
-//     i.e. the host's left edge. A 4-row (large) widget is wider than the
-//     cap by construction; that is a user-arrangement limit, not a wall
-//     this configuration can build, because the layout cannot move
-//     individual widgets.
-//   * the dock pill is narrowed by the same factor: its height, corner
-//     radius and background/list insets are all scaled 0.72, and its icons
-//     are the grid's default class, so they are 43 pt too — 4-5 compact
-//     icons fit inside the pill's border, which stays on the host's right
-//     edge (portrait bottom), untouched in position.
+//   * icons and widgets are scaled to 0.85 of the stock Duo size, so 4 columns fit
+//     the right half comfortably without colliding. The stock size is read from the
+//     configuration itself, never assumed: each grid size class's icon image info is
+//     multiplied by 0.85 and rounded to whole points, as blended() rounds the default
+//     class, so the icon cache still finds them. Widget frames are built from those
+//     grid size classes, so they shrink by the same factor; the content inside a
+//     widget is drawn by its extension at the new frame size.
 //
 // What this cannot do, by design: it moves no individual icon or widget. SpringBoard
 // reflows the icons in their existing order into the new 4 x 4 grid, so widgets that
@@ -191,55 +173,27 @@ static id blended(unsigned long options, id location) {
 // selector in this firmware to move them; they stay whole at the host's right edge,
 // which is the point of cropping the left only.
 static const double kSplitCrop = 148;     // points Fill crops from the inner picture's left
-static const double kSplitIconScale = 0.72;  // icons, widgets and dock, of the stock Duo size
+static const double kSplitIconScale = 0.85;  // icons and widgets, of the stock Duo size
 static const unsigned long kSplitColumns = 4, kSplitRows = 4;
 
-// Every edge of an inset/margin scaled by the same factor, so padding stays
-// proportional to the smaller icons instead of eating the saved space.
-static struct Edges scaledEdges(struct Edges e, double f) {
-  return (struct Edges){e.top * f, e.left * f, e.bottom * f, e.right * f};
-}
-
-// Why the inner panel is identified from the layout's own configuration, not
-// from [UIScreen mainScreen]: the kernel answers IsMainDisplay only for disp0
-// (kernel/iokit.cpp, selector 18: oscal[0] = display == 0), and disp0 is the
-// Duo's outer panel (466 x 678 pt). So mainScreen's bounds are the outer
-// panel's on every boot, folded or unfolded, and a gate on mainScreen being
-// 669 x 951 can never be true — that is why 0.13.4 never split on hardware,
-// even with Fill on and a restart: layoutHere() was called for the inner
-// panel, but innerScreen() still read the outer panel. The provider this
-// layout belongs to is per-display (its screenType is that display's), and
-// the configuration built from it carries that display's own list size, so
-// the inner panel is the one whose list size is 669 x 951. StatusBar.m's
-// duoProvider does the same thing, per screen, for the same reason.
-static BOOL isInnerConfig(id config) {
-  struct Size list = listSize(config);
-  double lo = list.width < list.height ? list.width : list.height;
-  double hi = list.width < list.height ? list.height : list.width;
-  return lo == 669 && hi == 951;
+static BOOL innerScreen(void) {
+  id main = get((id)NSClassFromString(@"UIScreen"), "mainScreen");
+  if (!main) return NO;
+  struct Edges b = SEND(struct Edges)(main, sel("bounds"));  // x, y, width, height
+  double width = b.bottom < b.right ? b.bottom : b.right, height = b.bottom < b.right ? b.right : b.bottom;
+  return width == 669 && height == 951;
 }
 
 static BOOL isRoot(id location) {
   static id *root = NULL;
   if (!root) root = dlsym(RTLD_DEFAULT, "SBIconLocationRoot");
-  if (root && location == *root) return YES;
-  // The location is an NSString constant. If dlsym did not find the symbol
-  // (it is not exported from SpringBoardHome on this firmware), the value
-  // still names the root location, so match the string as well. Either check
-  // passing is enough; neither changes what a non-root location is.
-  if (location && SEND(BOOL, id)(location, sel("isKindOfClass:"), (id)NSClassFromString(@"NSString"))) {
-    if (SEND(BOOL, id)(location, sel("isEqualToString:"), (id)@"SBIconLocationRoot")) return YES;
-    if (SEND(BOOL, id)(location, sel("isEqualToString:"), (id)@"root")) return YES;
-  }
-  return NO;
+  return root && location == *root;
 }
 
-// Mutates an already-built configuration into the split one, or Nil where
-// it is not the inner panel's. The caller builds the configuration from the
-// layout provider's own screenType, so the check is per display.
-static id splitConfiguration(id config) {
-  if (!config || !isInnerConfig(config)) return nil;
-  // Scale the icons and widgets down: every grid size class, stock size times 0.72.
+static id splitConfiguration(unsigned long type, unsigned long options, id location) {
+  id config = configuration(type, options, location);
+  if (!config) return nil;
+  // Scale the icons and widgets down: every grid size class, stock size times 0.85.
   for (int i = 0; i < COUNT(gridSizes); ++i) {
     id *name = dlsym(RTLD_DEFAULT, gridSizes[i]);
     if (!name) continue;
@@ -249,30 +203,6 @@ static id splitConfiguration(id config) {
                            __builtin_round(x.size.height * kSplitIconScale)};
     x.radius *= kSplitIconScale;
     SEND(void, struct Image, id)(config, sel("setIconImageInfo:forGridSizeClass:"), x, *name);
-  }
-  // Widget frames are a number of icon cells, so they follow the icon scale
-  // above; scale the widget margins and additional insets by the same factor
-  // so widget content stays inside its smaller frame and inside the left
-  // half, starting at the visible edge (the layout inset below).
-  SEND(void, struct Edges)(config, sel("setWidgetContentMargins:"),
-      scaledEdges(SEND(struct Edges)(config, sel("widgetContentMargins")), kSplitIconScale));
-  SEND(void, struct Edges)(config, sel("setPortraitAdditionalWidgetLayoutInsets:"),
-      scaledEdges(SEND(struct Edges)(config, sel("portraitAdditionalWidgetLayoutInsets")), kSplitIconScale));
-  // Narrow the dock pill by the same factor, without moving it: it stays on
-  // the portrait bottom edge (the host's right edge). Its icons are the
-  // grid's default class, scaled above, so 4-5 compact icons fit inside the
-  // smaller pill. These setters are the ones installHomeLayout() already
-  // verifies on SBHRootFolderVisualConfiguration, as blended() uses them.
-  id root = get(config, "rootFolderVisualConfiguration");
-  if (root) {
-    SEND(void, double)(root, sel("setDockViewHeight:"),
-        SEND(double)(root, sel("dockViewHeight")) * kSplitIconScale);
-    SEND(void, double)(root, sel("setDockBackgroundViewCornerRadius:"),
-        SEND(double)(root, sel("dockBackgroundViewCornerRadius")) * kSplitIconScale);
-    SEND(void, struct Edges)(root, sel("setDockBackgroundViewInsets:"),
-        scaledEdges(SEND(struct Edges)(root, sel("dockBackgroundViewInsets")), kSplitIconScale));
-    SEND(void, struct Edges)(root, sel("setDockListViewInsets:"),
-        scaledEdges(SEND(struct Edges)(root, sel("dockListViewInsets")), kSplitIconScale));
   }
   SEND(void, unsigned long)(config, sel("setNumberOfPortraitColumns:"), kSplitColumns);
   SEND(void, unsigned long)(config, sel("setNumberOfPortraitRows:"), kSplitRows);
@@ -292,15 +222,14 @@ static id splitConfiguration(id config) {
 
 static id layoutHere(id self, SEL cmd, id location) {
   id layout = originalLayout(self, cmd, location);
-  if (split && layout && isRoot(location)) {
-    id config = splitConfiguration(configuration(SEND(unsigned long)(self, sel("screenType")),
-                                                 SEND(unsigned long)(self, sel("layoutOptions")), location));
+  if (split && layout && innerScreen() && isRoot(location)) {
+    id config = splitConfiguration(SEND(unsigned long)(self, sel("screenType")),
+                                   SEND(unsigned long)(self, sel("layoutOptions")), location);
     if (config) {
       id made = SEND(id, id)(get((id)object_getClass(layout), "alloc"), sel("initWithLayoutConfiguration:"), config);
       return get(made, "autorelease");
     }
-    // A split configuration that could not be built, or a panel that is not
-    // the inner one, leaves the stock Duo layout.
+    // A split configuration that could not be built leaves the stock Duo layout.
   }
   if (below < 0 || !layout || SEND(unsigned long)(self, sel("screenType")) != phones[below].type) return layout;
   id config = blended(SEND(unsigned long)(self, sel("layoutOptions")), location);
