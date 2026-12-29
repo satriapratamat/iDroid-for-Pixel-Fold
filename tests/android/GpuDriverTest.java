@@ -2,15 +2,10 @@
 
 package dev.idroid.panel;
 
-import android.content.Context;
-import android.content.ContextWrapper;
-import android.content.SharedPreferences;
 import java.io.File;
 import java.nio.file.Files;
 import java.util.Arrays;
 import java.util.List;
-import java.util.Map;
-import java.util.Set;
 
 public class GpuDriverTest {
     private static void checkAttempt(Gpu.Attempt a, Gpu.Driver driver, boolean small, boolean adapt, Gpu.Probe mode) {
@@ -580,42 +575,18 @@ public class GpuDriverTest {
         }
     }
 
-    private static final class ScalePrefs implements SharedPreferences {
-        private final Integer scale;
-        ScalePrefs(Integer scale) { this.scale = scale; }
-        @Override public Map<String, ?> getAll() { return null; }
-        @Override public String getString(String key, String def) { return def; }
-        @Override public Set<String> getStringSet(String key, Set<String> def) { return def; }
-        @Override public int getInt(String key, int def) {
-            return DuoDisplay.SCALE.equals(key) && scale != null ? scale : def;
-        }
-        @Override public long getLong(String key, long def) { return def; }
-        @Override public float getFloat(String key, float def) { return def; }
-        @Override public boolean getBoolean(String key, boolean def) { return def; }
-        @Override public boolean contains(String key) { return DuoDisplay.SCALE.equals(key) && scale != null; }
-        @Override public Editor edit() { throw new UnsupportedOperationException(); }
-        @Override public void registerOnSharedPreferenceChangeListener(OnSharedPreferenceChangeListener l) { }
-        @Override public void unregisterOnSharedPreferenceChangeListener(OnSharedPreferenceChangeListener l) { }
-    }
-
-    private static Context duoContext(final Integer scale) {
-        return new ContextWrapper(null) {
-            @Override public SharedPreferences getSharedPreferences(String name, int mode) {
-                return new ScalePrefs(scale);
-            }
-        };
-    }
-
     private static void checkDuoMode() {
         // The --display ring is the inner panel, at the chosen scale: the unfolded picture
         // arrives 1:1, and the outer panel's scales to fit it when folded. The default
-        // (no scale saved) is 2x.
-        if (!"2007x2853".equals(Gpu.duoMode(duoContext(3))))
-            throw new AssertionError("Duo --mode at 3x: " + Gpu.duoMode(duoContext(3)));
-        if (!"1338x1902".equals(Gpu.duoMode(duoContext(2))))
-            throw new AssertionError("Duo --mode at 2x: " + Gpu.duoMode(duoContext(2)));
-        if (!"1338x1902".equals(Gpu.duoMode(duoContext(null))))
-            throw new AssertionError("Duo --mode by default: " + Gpu.duoMode(duoContext(null)));
+        // (no scale saved) is 2x. Tested through duoMode(int): a stub Context cannot be
+        // instantiated here — android.jar's Context constructor throws Stub! — so the
+        // Context-reading stays in the thin duoMode(Context) wrapper above.
+        if (!"2007x2853".equals(Gpu.duoMode(3)))
+            throw new AssertionError("Duo --mode at 3x: " + Gpu.duoMode(3));
+        if (!"1338x1902".equals(Gpu.duoMode(2)))
+            throw new AssertionError("Duo --mode at 2x: " + Gpu.duoMode(2));
+        if (!"1338x1902".equals(Gpu.duoMode(0)))
+            throw new AssertionError("Duo --mode by default: " + Gpu.duoMode(0));
     }
 
     public static void main(String[] args) throws Exception {
