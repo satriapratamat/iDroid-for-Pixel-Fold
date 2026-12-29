@@ -1014,14 +1014,26 @@ final class PanelView extends SurfaceView implements SurfaceHolder.Callback, Pan
                 && (displayFill
                     || Math.abs(width / displayAspect - height) <= width / (duo ? 80f : 320f)
                     || (aboveNavigationBar && PhoneDisplay.navigationSeam(width, height, w)))) {
-            // Fill edge-to-edge with zero crop on both Duo and Phone: SurfaceFlinger's HWC
-            // scales the zero-copy AHardwareBuffer directly, keeping 100% of SpringBoard's
-            // exact Duo layout visible (no cropped left icons, banners, widgets, or dock).
-            w = width;
-            h = height;
+            if (duo) {
+                // Uniform fill: the smaller side fills the host and the other overflows,
+                // cropped by the view. Keeps icons and widgets undistorted on Pixel Fold
+                // (148 pt left crop on inner, 116 pt on outer).
+                float fh = Math.max(height, width / displayAspect);
+                w = fh * displayAspect;
+                h = fh;
+            } else {
+                w = width;
+                h = height;
+            }
         }
         laidOutSize = hostSize;  // 0 where the rectangle is not made for the host's pictures
         float left = (width - w) / 2, top = (height - h) / 2;
+        if (duo && displayFill && !nativeSize) {
+            // Right-aligned: crop comes off the left only so the right-hand dock and
+            // vertical status bar stay whole.
+            left = width - w;
+            top = (height - h) / 2;
+        }
         int l, t, r, b;
         PanelLink target;
         int[] panel = duo ? DuoDisplay.shown(getContext()) : null;

@@ -105,3 +105,5 @@ Runtime-preserve-DontCare-load-op-for-host-display-d.patch
 Runtime-allow-view-format-list-on-external-drawable-.patch
 AIR-bind-program-scope-textures-and-samplers-as-para.patch
 Runtime-make-a-heap-texture-an-image-of-its-own-wher.patch
+Runtime-keep-Mesa-PanVK-on-a-single-Vulkan-queue-on-.patch
+Runtime-probe-coherent-Shared-DMA_BUF-pool-on-non-co.patch
