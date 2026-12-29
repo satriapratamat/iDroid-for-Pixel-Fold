@@ -53,30 +53,64 @@ public class GpuDriverTest {
         // order, and no Turnip services attempt: without the system small floor it fell
         // to apps-only compositing on the CPU while the iPhone 14 on the same phone
         // drew its compositor on the GPU (the Duo graphics regression on Mali-G710).
-        // On a Duo PanVK's full-floor attempt is deferred until after the system
-        // small floor, unless PanVK is first in the drivers list: on Mali-G710 PanVK
-        // passes the full floor and would otherwise win at 120 Hz with RenderBox on
-        // the CPU, before the system small floor at 60 Hz with backboardd on the GPU.
+        // On a Duo PanVK is dropped outright unless it is first in the drivers
+        // list: on Mali-G710 PanVK passes the full floor and would otherwise win
+        // at 120 Hz with RenderBox on the CPU, before the system small floor at
+        // 60 Hz with backboardd on the GPU — and the v4 deferral was defeated by
+        // a remembered PanVK winner promoted first. The adapter attempt stays as
+        // the fallback where the system small floor fails.
         List<Gpu.Attempt> duo = Gpu.attempts(Device.DUO, bundled, true, false);
-        if (duo.size() != 6) throw new AssertionError("unexpected Duo attempts: " + duo.size());
+        if (duo.size() != 4) throw new AssertionError("unexpected Duo attempts: " + duo.size());
         checkAttempt(duo.get(0), Gpu.Driver.TURNIP, false, false, Gpu.Probe.YES);
         checkAttempt(duo.get(1), Gpu.Driver.SYSTEM, false, false, Gpu.Probe.YES);
         checkAttempt(duo.get(2), Gpu.Driver.SYSTEM, true, false, Gpu.Probe.YES);
-        checkAttempt(duo.get(3), Gpu.Driver.PANVK, false, false, Gpu.Probe.EXPERIMENTAL);
-        checkAttempt(duo.get(4), Gpu.Driver.SYSTEM, true, true, Gpu.Probe.APPS);
-        checkAttempt(duo.get(5), Gpu.Driver.PANVK, true, false, Gpu.Probe.EXPERIMENTAL);
+        checkAttempt(duo.get(3), Gpu.Driver.SYSTEM, true, true, Gpu.Probe.APPS);
         // The order a Duo actually gets under Auto on a Mali phone (drivers in the
-        // order drivers() returns them: system, Turnip, PanVK): the system small
-        // floor ahead of PanVK's full attempt.
+        // order drivers() returns them: system, Turnip — PanVK is left out of a
+        // Duo's Auto list entirely): the system small floor, then the adapter.
         List<Gpu.Attempt> duoAuto = Gpu.attempts(Device.DUO,
                 Arrays.asList(Gpu.Driver.SYSTEM, Gpu.Driver.TURNIP, Gpu.Driver.PANVK), true, false);
-        if (duoAuto.size() != 6) throw new AssertionError("unexpected Duo Auto attempts: " + duoAuto.size());
+        if (duoAuto.size() != 4) throw new AssertionError("unexpected Duo Auto attempts: " + duoAuto.size());
         checkAttempt(duoAuto.get(0), Gpu.Driver.SYSTEM, false, false, Gpu.Probe.YES);
         checkAttempt(duoAuto.get(1), Gpu.Driver.TURNIP, false, false, Gpu.Probe.YES);
         checkAttempt(duoAuto.get(2), Gpu.Driver.SYSTEM, true, false, Gpu.Probe.YES);
-        checkAttempt(duoAuto.get(3), Gpu.Driver.PANVK, false, false, Gpu.Probe.EXPERIMENTAL);
-        checkAttempt(duoAuto.get(4), Gpu.Driver.SYSTEM, true, true, Gpu.Probe.APPS);
-        checkAttempt(duoAuto.get(5), Gpu.Driver.PANVK, true, false, Gpu.Probe.EXPERIMENTAL);
+        checkAttempt(duoAuto.get(3), Gpu.Driver.SYSTEM, true, true, Gpu.Probe.APPS);
+        for (Gpu.Attempt a : duoAuto)
+            if (a.driver == Gpu.Driver.PANVK) throw new AssertionError("PanVK in Duo Auto attempts");
+        // PanVK before System but not first is still Auto, not an explicit choice:
+        // its small-floor attempt is dropped too, not promoted ahead of System.
+        List<Gpu.Attempt> duoPanvkMid = Gpu.attempts(Device.DUO,
+                Arrays.asList(Gpu.Driver.TURNIP, Gpu.Driver.PANVK, Gpu.Driver.SYSTEM), true, false);
+        if (duoPanvkMid.size() != 4) throw new AssertionError("unexpected Duo PanVK-mid attempts: " + duoPanvkMid.size());
+        checkAttempt(duoPanvkMid.get(0), Gpu.Driver.TURNIP, false, false, Gpu.Probe.YES);
+        checkAttempt(duoPanvkMid.get(1), Gpu.Driver.SYSTEM, false, false, Gpu.Probe.YES);
+        checkAttempt(duoPanvkMid.get(2), Gpu.Driver.SYSTEM, true, false, Gpu.Probe.YES);
+        checkAttempt(duoPanvkMid.get(3), Gpu.Driver.SYSTEM, true, true, Gpu.Probe.APPS);
+        // A remembered PanVK winner is not promoted first for a Duo on Auto, and
+        // promoteRemembered must not move a remembered PanVK small attempt to the
+        // front either — but a remembered system small attempt still promotes.
+        if (!Gpu.orderDrivers(bundled, Gpu.DriverMode.AUTO, false,
+                Arrays.asList("panvk", "current"), "current", Device.DUO)
+                .equals(Arrays.asList(Gpu.Driver.SYSTEM, Gpu.Driver.TURNIP)))
+            throw new AssertionError("remembered PanVK promoted for Duo Auto");
+        if (!Gpu.orderDrivers(bundled, Gpu.DriverMode.AUTO, false,
+                Arrays.asList("panvk", "current", "small"), "current", Device.DUO)
+                .equals(Arrays.asList(Gpu.Driver.SYSTEM, Gpu.Driver.TURNIP)))
+            throw new AssertionError("remembered PanVK small promoted for Duo Auto");
+        if (!Gpu.orderDrivers(bundled, Gpu.DriverMode.PANVK, false,
+                Arrays.asList("system", "current"), "current", Device.DUO)
+                .equals(Arrays.asList(Gpu.Driver.PANVK, Gpu.Driver.SYSTEM, Gpu.Driver.TURNIP)))
+            throw new AssertionError("explicit PanVK choice lost for Duo");
+        List<Gpu.Attempt> duoRememberedPanvk = Gpu.attempts(Device.DUO,
+                Arrays.asList(Gpu.Driver.SYSTEM, Gpu.Driver.TURNIP, Gpu.Driver.PANVK), true, false);
+        Gpu.promoteRemembered(duoRememberedPanvk, Arrays.asList("panvk", "current", "small"),
+                "current", Device.DUO, Gpu.DriverMode.AUTO);
+        checkAttempt(duoRememberedPanvk.get(0), Gpu.Driver.SYSTEM, false, false, Gpu.Probe.YES);
+        List<Gpu.Attempt> duoRememberedSystem = Gpu.attempts(Device.DUO,
+                Arrays.asList(Gpu.Driver.SYSTEM, Gpu.Driver.TURNIP, Gpu.Driver.PANVK), true, false);
+        Gpu.promoteRemembered(duoRememberedSystem, Arrays.asList("system", "current", "small"),
+                "current", Device.DUO, Gpu.DriverMode.AUTO);
+        checkAttempt(duoRememberedSystem.get(0), Gpu.Driver.SYSTEM, true, false, Gpu.Probe.YES);
         // An explicit PanVK choice (PanVK first in the drivers list) keeps PanVK's
         // full attempt first on a Duo too: the deferral is for Auto/System, not for
         // a user who asked for PanVK.
