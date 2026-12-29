@@ -99,51 +99,27 @@ final class DuoDisplay {
 
     /**
      * The quarter turns the inner panel's picture is shown at for the Android screen's own
-     * (DuoTurns), as PanelView takes them: on the unfolded screen the inner panel lies a
-     * quarter turn from the book-held device, on the folded screen it is shown upright.
-     * Notes the size of the screen in use, its own way up, as it goes: the unfolded one's
-     * turns held like a book are found from both (the folded one's not seen yet, from the
-     * unfolded one's shape).
+     * (DuoTurns.innerOnlyPictureTurns), as PanelView takes them: the screen's own turns,
+     * folded or unfolded. The old bookTurns inference is gone — it read which screen was
+     * in use from prefs written at layout time, and could disagree with the screen in
+     * use by the time the picture was told, which is what turned the unfolded picture
+     * sideways and then upside down. The screen notes (unfolded-width, folded-long)
+     * go with it; the scale prefs stay (Kernel reads the boot scale from them).
      */
     static int pictureTurns(Context c, int screenTurns) {
-        boolean unfolded = onUnfoldedScreen(c);
-        float[] in = naturalInches(c);
-        android.content.SharedPreferences prefs = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
-        if (in != null) {  // written where it changed only: this runs at every layout
-            if (unfolded && (prefs.getFloat(UNFOLDED_WIDTH, 0f) != in[0]
-                    || prefs.getFloat(UNFOLDED_HEIGHT, 0f) != in[1]))
-                prefs.edit().putFloat(UNFOLDED_WIDTH, in[0]).putFloat(UNFOLDED_HEIGHT, in[1]).apply();
-            else if (!unfolded && prefs.getFloat(FOLDED_LONG, 0f) != Math.max(in[0], in[1]))
-                prefs.edit().putFloat(FOLDED_LONG, Math.max(in[0], in[1])).apply();
-        }
-        int book = DuoTurns.bookTurns(prefs.getFloat(UNFOLDED_WIDTH, 0f), prefs.getFloat(UNFOLDED_HEIGHT, 0f),
-                prefs.getFloat(FOLDED_LONG, 0f));
-        return DuoTurns.pictureTurns(screenTurns, unfolded, book);
+        return DuoTurns.innerOnlyPictureTurns(screenTurns);
     }
 
-    /** Where the screens' sizes are noted (pictureTurns), and the render scale lives (Kernel). */
-    static final String PREFS = "duo-display", UNFOLDED_WIDTH = "unfolded-width",
-            UNFOLDED_HEIGHT = "unfolded-height", FOLDED_LONG = "folded-long";
-
-    /** The screen in use's sides its own way up, in inches; null where not known. */
-    private static float[] naturalInches(Context c) {
-        DisplayManager dm = c.getSystemService(DisplayManager.class);
-        Display d = dm != null ? dm.getDisplay(Display.DEFAULT_DISPLAY) : null;
-        Display.Mode mode = d != null ? d.getMode() : null;
-        if (mode == null || mode.getPhysicalWidth() <= 0 || mode.getPhysicalHeight() <= 0) return null;
-        DisplayMetrics m = new DisplayMetrics();
-        d.getRealMetrics(m);
-        float dpi = (m.xdpi + m.ydpi) / 2f;
-        if (!(dpi > 0f)) dpi = m.densityDpi;
-        if (!(dpi > 0f)) return null;
-        return new float[] {mode.getPhysicalWidth() / dpi, mode.getPhysicalHeight() / dpi};
-    }
+    /** Where the screen notes were (pictureTurns), and the render scale lives (Kernel). */
+    static final String PREFS = "duo-display";
 
     /**
      * The device's quarter turns (as MotionSensors takes them) for the picture's (pictureTurns):
-     * a quarter turn more with the inner panel shown, which is mounted so from the device.
+     * the same turns — the inner panel is the only display now, so there is no second
+     * panel mounted a quarter turn from the device to add one for. The context is kept
+     * for the callers (PanelLink re-tells the turns from the picture's, DuoDisplay).
      */
     static int deviceTurns(Context c, int pictureTurns) {
-        return onUnfoldedScreen(c) ? (pictureTurns + 1) & 3 : pictureTurns;
+        return DuoTurns.innerOnlyDeviceTurns(pictureTurns);
     }
 }

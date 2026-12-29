@@ -84,5 +84,36 @@ public final class DuoTurnsTest {
         if (DuoTurns.pictureTurns(0, true, mixFold4) != 3) throw new AssertionError("MIX Fold 4 book");
         // Turned a quarter from that (rotation 1): the device on its side, the picture upright.
         if (DuoTurns.pictureTurns(1, true, mixFold4) != 0) throw new AssertionError("MIX Fold 4 turned");
+
+        // The inner-only Duo (one panel, display0): the picture follows the screen's own
+        // turns and iOS is told the same turns, folded or unfolded — picture, touch and
+        // the device iOS is told can never disagree about which way is up. The old
+        // two-panel mapping above put the unfolded picture a quarter turn from the
+        // screen (and a fold/unfold cycle could leave picture and device a half turn
+        // apart): on hardware that was sideways, then upside down, touch dead both
+        // times, while the folded screen — already the screen's own turns — was upright.
+        for (int q = 0; q < 4; q++) {
+            if (DuoTurns.innerOnlyPictureTurns(q) != q) throw new AssertionError("inner-only picture " + q);
+            if (DuoTurns.innerOnlyDeviceTurns(q) != q) throw new AssertionError("inner-only device " + q);
+            if (DuoTurns.innerOnlyDeviceTurns(DuoTurns.innerOnlyPictureTurns(q)) != q)
+                throw new AssertionError("inner-only picture/device disagree " + q);
+            // The folded turn is unchanged by the inner-only change.
+            if (DuoTurns.innerOnlyPictureTurns(q) != DuoTurns.pictureTurns(q, false, 0))
+                throw new AssertionError("inner-only folded turn changed " + q);
+        }
+        // Pixel Fold (gen 1), unfolded and held wide (screenTurns 1): the picture is
+        // landscape and upright — a half turn from the old two-panel picture (3) and
+        // the device a quarter turn from the old device (0), which together turn the
+        // net a quarter turn back to upright, the quarter turn the old build was
+        // sideways by. Held tall (screenTurns 2 where the inner display's own way
+        // up is landscape, 0 where it is portrait), the picture is portrait and
+        // upright, as a phone's is.
+        int oldWidePicture = DuoTurns.pictureTurns(1, true, pixelFold);  // 3
+        int oldWideDevice = (oldWidePicture + 1) & 3;                    // 0
+        if (DuoTurns.innerOnlyPictureTurns(1) != ((oldWidePicture + 2) & 3)
+                || DuoTurns.innerOnlyDeviceTurns(1) != ((oldWideDevice + 1) & 3))
+            throw new AssertionError("inner-only wide is not the old turns corrected");
+        if (DuoTurns.innerOnlyPictureTurns(2) != 2 || DuoTurns.innerOnlyPictureTurns(0) != 0)
+            throw new AssertionError("Pixel Fold inner-only tall");
     }
 }

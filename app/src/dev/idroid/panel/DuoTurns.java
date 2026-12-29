@@ -24,6 +24,10 @@ package dev.idroid.panel;
  * left only, so the right-hand dock and vertical status bar stay whole. Stretching the
  * picture to fill was tried (v5) and reverted: it made circles and text about 16%
  * narrower, which read as the display shrinking.
+ *
+ * The inner-only Duo does not use pictureTurns/bookTurns below: with one panel there is
+ * no second panel to turn against, so it uses innerOnlyPictureTurns/innerOnlyDeviceTurns.
+ * pictureTurns and bookTurns are kept, tested, for a future two-panel Duo.
  */
 final class DuoTurns {
     /**
@@ -36,6 +40,31 @@ final class DuoTurns {
     private DuoTurns() {}
 
     /**
+     * The inner-only Duo's picture and device turns (DuoDisplay): the inner panel is now
+     * the only display (display0), so there is no second panel mounted a quarter turn
+     * from the device and no book to hold it against. The picture follows the screen's
+     * own turns, as a phone's does, and iOS is told the same turns — picture, touch
+     * and the device iOS is told can never disagree about which way is up.
+     *
+     * The old -1 in pictureTurns and +1 in deviceTurns compensated for display1's
+     * display-rotation 270, which went with the dispsec node when the outer panel
+     * was dropped: iOS no longer applies that rotation, so keeping the compensation
+     * put the unfolded picture a quarter turn from the screen (sideways, touch
+     * dead), and because pictureTurns and deviceTurns each re-read which screen
+     * was in use, a fold/unfold cycle could leave them a half turn apart
+     * (upside down, touch dead). The folded screen already used the screen's
+     * own turns and was upright; the unfolded one now does the same. The panel
+     * itself stays 2007 x 2853 portrait in the framebuffer: landscape comes
+     * from the turns, as on a portrait phone, not from swapping the panel
+     * spec (2853 x 2007 needs no configure_display exception, and none is made).
+     */
+    static int innerOnlyPictureTurns(int screenTurns) {
+        return screenTurns & 3;
+    }
+
+    static int innerOnlyDeviceTurns(int pictureTurns) {
+        return pictureTurns & 3;
+    }    /**
      * Whether a screen is a foldable's unfolded one, to show the inner panel: its shorter side
      * (`shorterPixels`) nearer to the inner panel's width than to the outer's. In inches, at its
      * pixels an inch (`dpi`); where those are not known (0 or less), in points at the device's
