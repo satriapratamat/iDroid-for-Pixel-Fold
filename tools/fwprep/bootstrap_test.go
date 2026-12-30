@@ -352,3 +352,34 @@ func TestPinStatusStopsAtBlankLine(t *testing.T) {
 		t.Fatalf("pinStatus modified neighboring stanza:\ngot:\n%s\nwant:\n%s", got, want)
 	}
 }
+
+func TestStagedIrisin(t *testing.T) {
+	rootless, err := stagedIrisin("rootless")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rootless.name != "wiki.qaq.irisin_5.2.2_iphoneos-arm64.deb" {
+		t.Fatalf("rootless staged package is %q", rootless.name)
+	}
+	roothide, err := stagedIrisin("roothide")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if roothide.name != "wiki.qaq.irisin_5.2.2_iphoneos-arm64e.deb" {
+		t.Fatalf("roothide staged package is %q", roothide.name)
+	}
+	for layout, in := range stagedIrisinInputs {
+		if in.size <= 0 || len(in.sha256) != 64 ||
+			!strings.HasPrefix(in.url, "https://github.com/Lakr233/Irisin/releases/download/v5.2.2/") ||
+			!strings.HasSuffix(in.url, in.name) {
+			t.Fatalf("staged package for %s is not pinned: %+v", layout, in)
+		}
+	}
+	// The rootless pin is the one the host-side bootstrap already carries.
+	if rootless != bootstrapInputs[1] {
+		t.Fatal("rootless staged package differs from the pinned bootstrap input")
+	}
+	if _, err := stagedIrisin("bogus"); err == nil {
+		t.Fatal("unknown layout accepted")
+	}
+}

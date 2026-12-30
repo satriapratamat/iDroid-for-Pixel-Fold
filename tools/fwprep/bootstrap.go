@@ -55,12 +55,52 @@ var bootstrapInputs = []bootstrapInput{
 	},
 }
 
+// The Irisin package the guest daemon installs from a staged file, one per iOS
+// layout: the daemon (GuestIrisinInstaller.copyLocalPackage) takes a package
+// the host staged at /var/root/Library/Caches/vphoned-irisin-<uuid>.deb instead
+// of fetching the latest release from GitHub itself, so Bootstrap Install works
+// when the guest cannot reach GitHub — its trust store does not know Let's
+// Encrypt's Generation-Y roots, so the api.github.com lookup fails with TLS
+// -1200. The staged package must match the layout's architecture (the daemon
+// checks it): iphoneos-arm64 for rootless, iphoneos-arm64e for roothide. A new
+// version of either is a new URL with its size and checksum, together, as with
+// bootstrapInputs.
+var stagedIrisinInputs = map[string]bootstrapInput{
+	"rootless": {
+		name:   "wiki.qaq.irisin_5.2.2_iphoneos-arm64.deb",
+		size:   5046132,
+		sha256: "d018308216dba42ee084eea5a18617efee920c101fa2736b1c53690eb726111c",
+		url:    "https://github.com/Lakr233/Irisin/releases/download/v5.2.2/wiki.qaq.irisin_5.2.2_iphoneos-arm64.deb",
+	},
+	"roothide": {
+		name:   "wiki.qaq.irisin_5.2.2_iphoneos-arm64e.deb",
+		size:   5048612,
+		sha256: "1e4603af785ac960e5e7e0982e13c48b8ce7adfd34097a6d491d1aa3476e5633",
+		url:    "https://github.com/Lakr233/Irisin/releases/download/v5.2.2/wiki.qaq.irisin_5.2.2_iphoneos-arm64e.deb",
+	},
+}
+
+func stagedIrisin(layout string) (bootstrapInput, error) {
+	in, ok := stagedIrisinInputs[layout]
+	if !ok {
+		return bootstrapInput{}, fmt.Errorf("unknown bootstrap layout %q", layout)
+	}
+	return in, nil
+}
+
 func bootstrapCmd(args []string) error {
 	switch {
 	case len(args) == 1 && args[0] == "list":
 		for _, in := range bootstrapInputs {
 			fmt.Printf("%s\t%d\t%s\t%s\n", in.name, in.size, in.sha256, in.url)
 		}
+		return nil
+	case len(args) == 2 && args[0] == "staged":
+		in, err := stagedIrisin(args[1])
+		if err != nil {
+			return err
+		}
+		fmt.Printf("%s\t%d\t%s\t%s\n", in.name, in.size, in.sha256, in.url)
 		return nil
 	case len(args) == 2 && args[0] == "tar":
 		// Standard output is the archive: an error is not to be written into it (main does).
