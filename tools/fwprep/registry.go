@@ -334,6 +334,8 @@ var duoFills = map[string][]byte{
 	"regulatory-model-number": []byte("A3447\x00"),
 	"chip-id":                 u32(0x8160),
 	"board-id":                u32(0x0E),
+}
+
 // N301AP, board/chip from the 24N124 restore manifest. As with the other
 // profiles ensureDeviceIdentity supplies the installation's own serials.
 var visionFills = map[string][]byte{
@@ -785,19 +787,18 @@ func buildRegistryWithIdentity(dt *dtNode, camera bool, devID *deviceIdentity) *
 			}
 			node.children = append(node.children, fb)
 		}
-		disp0.children = append(disp0.children, fb)
-		if vision {
-			// CoreBrightness waits up to 180 s for this IOServiceMatched
-			// notification on backboardd's main thread (24N124). Publish
-			// the virtual display endpoint at boot. The host owns the
-			// physical backlight, so no DCP hardware methods are offered.
-			disp0.children = append(disp0.children, &regNode{
-				name: "disp0-service", class: "AFKEndpointInterface",
-				chain:  append([]string{"AFKEndpointInterface"}, base...),
-				planes: 1, id: id.take(),
-				props: vDict{{"IOClass", vStr("AFKEndpointInterface")}, {"role", vStr("bora-dcps")}},
-			})
-		}
+	}
+	if vision && disp0 != nil {
+		// CoreBrightness waits up to 180 s for this IOServiceMatched
+		// notification on backboardd's main thread (24N124). Publish
+		// the virtual display endpoint at boot. The host owns the
+		// physical backlight, so no DCP hardware methods are offered.
+		disp0.children = append(disp0.children, &regNode{
+			name: "disp0-service", class: "AFKEndpointInterface",
+			chain:  append([]string{"AFKEndpointInterface"}, base...),
+			planes: 1, id: id.take(),
+			props: vDict{{"IOClass", vStr("AFKEndpointInterface")}, {"role", vStr("bora-dcps")}},
+		})
 	}
 	if node := find(tree, "backlight"); node != nil {
 		clampBacklightEDRHeadroom(&node.props)
