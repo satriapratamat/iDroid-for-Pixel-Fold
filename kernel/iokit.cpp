@@ -3347,12 +3347,14 @@ bool present(uint32_t swap_id, uint32_t surface_id, Swap* swap = nullptr, bool c
 
 // present for display `display`'s swap: the surface it was given is kept, and the picture goes
 // to the screen only where the link shows that display (shows). The other display's waits for
-// nothing and copies nothing.
+// nothing and copies nothing. `hidden`/`pace_hidden` are upstream's: the GPU's host reports
+// whether the display is hidden, and paces a hidden display's swaps; without them
+// g_display_hidden is never set and swap_end never paces a hidden display.
 bool present_on(int display, uint32_t swap_id, uint32_t surface_id, Swap* swap = nullptr, bool combine = false,
-                uint64_t not_before_ns = 0) {
+                uint64_t not_before_ns = 0, bool* hidden = nullptr, bool pace_hidden = false) {
   if (surface_id) g_display_surface[display].store(surface_id);
   if (!shows(display)) return false;
-  return present(swap_id, surface_id, swap, combine, not_before_ns);
+  return present(swap_id, surface_id, swap, combine, not_before_ns, hidden, pace_hidden);
 }
 
 // The surface the panel shows for a swap. A phone's display pipe scans out up to four layers,
@@ -3637,7 +3639,8 @@ void* show_swaps(void*) {
       copied = true;
     } else {
       // A previous surface still on the glass must be released first.
-      copied = present_on(swap.display, swap.id, swap.surface, &swap, shown.empty() && g_front_on_host.load(), not_before_ns);
+      copied = present_on(swap.display, swap.id, swap.surface, &swap, shown.empty() && g_front_on_host.load(), not_before_ns,
+                          &hidden, g_display_hidden.load(std::memory_order_acquire));
     }
     last_present_ms = frames_now_ms();
     const bool display_hidden = hidden && !g_front_on_host.load();
@@ -3697,6 +3700,11 @@ void swaps_blank(int display) {
       dropped.push_back(std::move(g_swaps.back()));
       g_swaps.pop_back();
     }
+    // The shown display's blank ends its hidden pacing: a SwapEnd paced on the hidden
+    // cadence wakes at once (upstream's store, kept per display so the other panel's
+    // hidden pacing is left alone).
+    if (display == g_displays->shown.load(std::memory_order_acquire))
+      g_display_hidden.store(false, std::memory_order_release);
     if (g_swaps.empty() || !g_swaps.back().blank || g_swaps.back().display != display) {
       Swap blank;
       blank.blank = true;
