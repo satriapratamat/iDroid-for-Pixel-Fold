@@ -1742,6 +1742,41 @@ void load() {
           v.s[0] = static_cast<char>(identity::display_scale());
     }
   }
+  // The second display's scale is its own, in the device tree's /product/display1 (the
+  // Duo's firmware says 3), where MobileGestalt's display list finds the panel's own
+  // properties. /chosen's display-scale is the main screen's only: at 2x it was patched
+  // to 2 while display1 still said 3, so the guest sized that display's surface
+  // 669x951pt x 3 = 2007x2853 on a 1338x1902 display -- the 1.5-page overflow. Patch it
+  // to the boot's scale too. The outer panel's display0 is left alone: its scale already
+  // follows /chosen through MobileGestalt's main screen.
+  if (identity::display_scale() != 3) {
+    const unsigned scale = identity::display_scale();
+    for (auto& n : g_nodes) {
+      if (n.name != "product") continue;
+      for (int ci : n.children) {
+        Node& child = g_nodes[ci];
+        if (child.name != "display1") continue;
+        const Value* v = child.props.get("scale");
+        if (!v || v->t != Value::kData || v->s.size() != 4) continue;
+        // A device-tree cell, read in the order the tree wrote it: rewrite the value
+        // in that same order, so the guest reads the boot's scale either way.
+        std::string bytes = v->s;
+        const unsigned char b0 = static_cast<unsigned char>(bytes[0]);
+        const unsigned char b3 = static_cast<unsigned char>(bytes[3]);
+        if (b0 == 0 && b3 >= 1 && b3 <= 4) {
+          bytes[3] = static_cast<char>(scale);  // big-endian cell
+        } else if (b3 == 0 && b0 >= 1 && b0 <= 4) {
+          bytes[0] = static_cast<char>(scale);  // little-endian cell
+        } else {
+          continue;  // not a scale the tree wrote: leave it alone
+        }
+        Value next;
+        next.t = Value::kData;
+        next.s = bytes;
+        set_prop(child.props, "scale", std::move(next));
+      }
+    }
+  }
   // MobileGestalt's DeviceSupportsDynamicIsland is /product's island-notch-location being
   // nonzero. A firmware made for an island iPhone says so itself, and keeps its island whatever
   // --dynamic-island says: its screen has no notch to fall back to.

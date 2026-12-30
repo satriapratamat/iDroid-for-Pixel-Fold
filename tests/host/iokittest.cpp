@@ -3194,7 +3194,39 @@ int main() {
       })},
       {"children", Val::arrOf({})},
   });
-  // The device tree's /product, as the iPhone 14's has it: a notch, no island.
+  // The device tree's /product, as the iPhone 14's has it: a notch, no island. An iPhone
+  // Duo's has display0/display1 children besides: the panels' own properties (the device
+  // tree's, where MobileGestalt's display list finds them), each with the firmware's
+  // scale, 3 -- display0 the cover (surface-type 1, upright), display1 the inner panel
+  // (surface-type 2, turned a quarter-turn). The values are device-tree cells.
+  Val display0 = Val::dictOf({
+      {"name", Val("display0")},
+      {"class", Val("IOService")},
+      {"chain", Val::arrOf({Val("IOService"), Val("IORegistryEntry"), Val("OSObject")})},
+      {"id", Val(15)},
+      {"planes", Val(2)},
+      {"props", Val::dictOf({
+          {"display-index", Val::data(std::string("\0\0\0\0", 4))},
+          {"surface-type", Val::data(std::string("\0\0\0\x01", 4))},
+          {"display-rotation", Val::data(std::string("\0\0\0\0", 4))},
+          {"scale", Val::data(std::string("\0\0\0\x03", 4))},
+      })},
+      {"children", Val::arrOf({})},
+  });
+  Val display1 = Val::dictOf({
+      {"name", Val("display1")},
+      {"class", Val("IOService")},
+      {"chain", Val::arrOf({Val("IOService"), Val("IORegistryEntry"), Val("OSObject")})},
+      {"id", Val(16)},
+      {"planes", Val(2)},
+      {"props", Val::dictOf({
+          {"display-index", Val::data(std::string("\0\0\0\x01", 4))},
+          {"surface-type", Val::data(std::string("\0\0\0\x02", 4))},
+          {"display-rotation", Val::data(std::string("\0\0\x01\x0e", 4))},  // 270
+          {"scale", Val::data(std::string("\0\0\0\x03", 4))},
+      })},
+      {"children", Val::arrOf({})},
+  });
   Val product = Val::dictOf({
       {"name", Val("product")},
       {"class", Val("IOService")},
@@ -3204,7 +3236,7 @@ int main() {
       {"props", Val::dictOf({
           {"artwork-device-subtype", Val::data(std::string("\xe4\x09\0\0", 4))},  // 2532
       })},
-      {"children", Val::arrOf({})},
+      {"children", Val::arrOf({display0, display1})},
   });
   Val dtRoot = Val::dictOf({
       {"name", Val("device-tree")},
@@ -3559,6 +3591,95 @@ int main() {
     }
     int status = 0;
     expect("two-panel product", child > 0 && waitpid(child, &status, 0) == child && status == 0, 1);
+  }
+  // A Duo at 2x: the second panel's scale follows the boot's scale, so its surface is
+  // the display's size (1338x1902), not the firmware's 3x one (2007x2853). The outer
+  // panel's display0 keeps the firmware's scale: its scale already follows /chosen
+  // through MobileGestalt's main screen, and nothing here touches it.
+  {
+    fflush(stdout);
+    pid_t child = fork();
+    if (child == 0) {
+      iokit::g_panel2_width = 1338;
+      iokit::g_panel2_height = 1902;
+      auto read_scale = [](const char* name, std::string* reply) {
+        std::string match =
+            std::string("<dict><key>IONameMatch</key><string>") + name + "</string></dict>";
+        std::string m;
+        putCStr(m, match.c_str());
+        const uint64_t node = ask_port(2873, mig::Kobj::kIoMain, 0, m);
+        if (node == ~0ull) return false;
+        std::string key;
+        putCStr(key, "scale");
+        put32(key, 16);
+        return ask(2812, static_cast<uint32_t>(node), key, reply) == 0;
+      };
+      std::string inner, outer;
+      expect("find display1", read_scale("display1", &inner), 1);
+      expect("display1 scale follows the boot", inner.size() >= 8 && u32At(inner, 0) == 4 &&
+                 inner.substr(4, 4) == std::string("\0\0\0\x02", 4), 1);
+      expect("find display0", read_scale("display0", &outer), 1);
+      expect("display0 scale untouched", outer.size() >= 8 && u32At(outer, 0) == 4 &&
+                 outer.substr(4, 4) == std::string("\0\0\0\x03", 4), 1);
+      fflush(stdout);
+      _exit(failures ? 1 : 0);
+    }
+    int status = 0;
+    expect("duo display1 scale", child > 0 && waitpid(child, &status, 0) == child && status == 0, 1);
+  }
+  // The same, with the scale written the other way round: a device-tree cell is rewritten
+  // in the order the tree wrote it, so the guest reads the boot's scale either way.
+  {
+    Val le1 = display1;
+    for (auto& [key, value] : le1.dict)
+      if (key == "props")
+        for (auto& [pkey, pvalue] : value.dict)
+          if (pkey == "scale") pvalue = Val::data(std::string("\x03\0\0\0", 4));
+    Val leProduct = product;
+    for (auto& [key, value] : leProduct.dict)
+      if (key == "children") value = Val::arrOf({display0, le1});
+    std::string leRegistry("\xd3\x00\x00\x00", 4);
+    encode(Val::dictOf({
+        {"name", Val("Root")},
+        {"class", Val("IORegistryEntry")},
+        {"chain", Val::arrOf({Val("IORegistryEntry"), Val("OSObject")})},
+        {"id", Val(1)},
+        {"planes", Val(3)},
+        {"props", Val::dictOf({})},
+        {"children", Val::arrOf({leProduct})},
+    }), true, leRegistry);
+    if (FILE* f = fopen(file, "wb")) {
+      fwrite(leRegistry.data(), 1, leRegistry.size(), f);
+      fclose(f);
+    } else {
+      return 2;
+    }
+    fflush(stdout);
+    pid_t child = fork();
+    if (child == 0) {
+      std::string match;
+      putCStr(match, "<dict><key>IONameMatch</key><string>display1</string></dict>");
+      const uint64_t node = ask_port(2873, mig::Kobj::kIoMain, 0, match);
+      expect("find display1 (little-endian)", node != ~0ull, 1);
+      std::string key, reply;
+      putCStr(key, "scale");
+      put32(key, 16);
+      expect("display1 scale (little-endian)", ask(2812, static_cast<uint32_t>(node), key, &reply) == 0, 1);
+      expect("display1 scale follows the boot (little-endian)",
+             reply.size() >= 8 && u32At(reply, 0) == 4 &&
+                 reply.substr(4, 4) == std::string("\x02\0\0\0", 4), 1);
+      fflush(stdout);
+      _exit(failures ? 1 : 0);
+    }
+    int status = 0;
+    expect("duo display1 scale (little-endian)",
+           child > 0 && waitpid(child, &status, 0) == child && status == 0, 1);
+    if (FILE* f = fopen(file, "wb")) {
+      fwrite(registry.data(), 1, registry.size(), f);
+      fclose(f);
+    } else {
+      return 2;
+    }
   }
   // A fold: the outer panel goes off as the inner one's first picture comes. The link moves to
   // the inner one, and its power is the last told: never the outer one's off told after it.
