@@ -2286,7 +2286,7 @@ public final class SettingsActivity extends Activity {
         bar.bottomMargin = dp(12);
         brightnessBlock.addView(brightness, bar);
         ui.addGroupItem(g, brightnessBlock);
-        if (current == Device.PHONE) {
+        if (current.iphone()) {
             android.content.SharedPreferences prefs = getSharedPreferences("panel", MODE_PRIVATE);
             ui.switchRow(g, getString(R.string.panel_guest), getString(R.string.panel_guest_detail),
                     prefs.getBoolean(WindowBrightness.GUEST, false),
@@ -2420,7 +2420,7 @@ public final class SettingsActivity extends Activity {
                     });
             // The room at the top and at the bottom are the iPhone's alone (MainActivity's
             // leavesRoomAtTop and leavesRoomAtBottom).
-            if (current == Device.PHONE) {
+            if (current.iphone()) {
                 boolean room = prefs.getBoolean(MainActivity.STATUS_ROOM, false);
                 ui.switchRow(g, getString(R.string.settings_status_room),
                         getString(room ? R.string.settings_status_room_on : R.string.settings_status_room_off), room,
@@ -2429,7 +2429,7 @@ public final class SettingsActivity extends Activity {
                             button.post(this::render);
                         });
             }
-            if (current == Device.PHONE && !on) {
+            if (current.iphone() && !on) {
                 boolean bottomRoom = prefs.getBoolean(MainActivity.BOTTOM_ROOM, false);
                 ui.switchRow(g, getString(R.string.settings_bottom_room),
                         getString(bottomRoom ? R.string.settings_bottom_room_on : R.string.settings_bottom_room_off),
@@ -2439,7 +2439,7 @@ public final class SettingsActivity extends Activity {
                         });
             }
         }
-        if (current == Device.PHONE) {
+        if (current.iphone()) {
             android.content.SharedPreferences prefs = getSharedPreferences("panel", MODE_PRIVATE);
             boolean rightHome = prefs.getBoolean(MainActivity.RIGHT_EDGE_HOME, true);
             ui.switchRow(g, getString(R.string.settings_right_edge_home),
@@ -2456,7 +2456,7 @@ public final class SettingsActivity extends Activity {
                         button.post(this::render);
                     });
         }
-        if (current == Device.PHONE) {
+        if (current.iphone()) {
             android.content.SharedPreferences prefs = getSharedPreferences("panel", MODE_PRIVATE);
             ui.switchRow(g, getString(R.string.stop_on_remove), getString(R.string.stop_on_remove_detail),
                     prefs.getBoolean(BackgroundService.STOP_ON_REMOVE, false),

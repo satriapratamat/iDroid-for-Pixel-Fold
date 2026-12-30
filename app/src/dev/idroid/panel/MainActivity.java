@@ -555,7 +555,7 @@ public class MainActivity extends Activity {
             root.addView(performance, overlayParams);
         }
         setContentView(root);
-        if (device == Device.PHONE && hasPip(this)) panel.onLayout(this::updatePip);
+        if (device.iphone() && hasPip(this)) panel.onLayout(this::updatePip);
         if (Build.VERSION.SDK_INT >= 30) installImmersiveInsetsListener();
         applyImmersiveMode();
         if (!tv && Build.VERSION.SDK_INT >= 34) followBackGestures();
@@ -1006,7 +1006,7 @@ public class MainActivity extends Activity {
     }
 
     private boolean wantsScreenPin() {
-        return Device.current(this) == Device.PHONE
+        return Device.current(this).iphone()
                 && getSharedPreferences("panel", MODE_PRIVATE).getBoolean(PIN_SCREEN, false);
     }
 
@@ -1058,29 +1058,32 @@ public class MainActivity extends Activity {
     }
 
     /**
-     * Whether the picture leaves a strip at the top to Android (a phone's setting, off by default).
+     * Whether the picture leaves a strip at the top to Android (an iPhone's setting, off by default).
      * With the picture to the very edge, Android's status bar swipe and its top-edge touch zone can
      * take a swipe or a tap meant for iOS's top edge (Control Center, Notification Center, the
      * buttons at the top of the wallpaper editor). The strip is the status bar's height, 28 dp
      * at most, plus 4: a touch on the picture's own edge is iOS's, one in the strip Android's.
+     * On a Duo's turned inner panel the strip is Android's top, so it lands on the picture's
+     * side, not its top; it only resizes the container (Fill re-stretches, nothing is cropped).
      */
     private boolean leavesRoomAtTop() {
-        return Build.VERSION.SDK_INT >= 30 && Device.current(this) == Device.PHONE
+        return Build.VERSION.SDK_INT >= 30 && Device.current(this).iphone()
                 && getSharedPreferences("panel", MODE_PRIVATE).getBoolean(STATUS_ROOM, false);
     }
 
     /**
      * Whether the picture leaves a thin black strip at the bottom for Android's Home gesture zone
-     * while keeping Android's navigation bar hidden (API 30+, phone, off by default).
+     * while keeping Android's navigation bar hidden (API 30+, iPhone, off by default). On a Duo's
+     * turned inner panel the strip is Android's bottom, so it lands on the dock side.
      */
     private boolean leavesRoomAtBottom() {
-        return Build.VERSION.SDK_INT >= 30 && Device.current(this) == Device.PHONE
+        return Build.VERSION.SDK_INT >= 30 && Device.current(this).iphone()
                 && !keepsNavigationBar()
                 && getSharedPreferences("panel", MODE_PRIVATE).getBoolean(BOTTOM_ROOM, false);
     }
 
     /**
-     * Whether Android's navigation bar stays shown (a phone's setting, off by default): with
+     * Whether Android's navigation bar stays shown (an iPhone's setting, off by default): with
      * every bar hidden, a swipe up from the bottom edge meant for iOS's home indicator can
      * reveal Android's bar instead (three-button navigation, or gestures on some devices).
      */
