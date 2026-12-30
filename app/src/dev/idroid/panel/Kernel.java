@@ -265,8 +265,8 @@ final class Kernel {
             macPanelSpec = effectiveMacPanelSpec(c, extra);
             saveMacPanelSpec(c, macPanelSpec);
         }
-        String islandOverride = device == Device.PHONE ? BootStats.dynamicIslandOverride(extra) : null;
-        String islandMode = device == Device.PHONE
+        String islandOverride = device.iphone() ? BootStats.dynamicIslandOverride(extra) : null;
+        String islandMode = device.iphone()
                 ? BootStats.resolveDynamicIslandMode(panelPrefs.getString(DYNAMIC_ISLAND, "off"), extra)
                 : "off";
         boolean islandFill = "always".equals(islandMode);
@@ -275,7 +275,7 @@ final class Kernel {
         Runnable guestPrep = () -> {
             // A safe boot leaves the Lock Screen off, so recovery is never behind a
             // passcode the user may not be able to type.
-            boolean lockScreen = device == Device.PHONE && !safe
+            boolean lockScreen = device.iphone() && !safe
                     && panelPrefs.getBoolean(LockScreen.LOCK_PREF, false);
             if (device != Device.VISION)
                 GuestFiles.install(c, root, camera, packages, islandFill, lockScreen);
@@ -397,6 +397,14 @@ final class Kernel {
             if (!DuoDisplay.overridesInner(extra)) {
                 cmd.add("--panel2");
                 cmd.add(DuoDisplay.innerSpec(c));
+            }
+            // The island setting, as the phone's above: the Duo's island is native, so
+            // --dynamic-island only records the mode in the MobileGestalt marker (a
+            // change drops the cache, as on the phone); the idle pill itself is fwprep's
+            // -island-fill (GuestFiles). A --dynamic-island in ikernel.args still wins.
+            if (!"off".equals(islandMode) && islandOverride == null) {
+                cmd.add("--dynamic-island");
+                cmd.add(islandMode);
             }
         }
         // A Duo draws at its own panels (DuoDisplay): the outer at the chosen scale as

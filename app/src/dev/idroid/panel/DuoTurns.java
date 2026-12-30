@@ -91,4 +91,19 @@ final class DuoTurns {
         if (!unfoldedScreen) return screenTurns & 3;
         return (screenTurns - bookTurns - 1) & 3;
     }
+
+    /**
+     * Whether a swipe in from the view's right edge is a swipe in from the panel's own left
+     * or right edge, for the picture's quarter turns (as PanelView takes them): unturned, the
+     * view's right edge is the panel's right; turned halfway, its left. Turned a quarter, the
+     * view's right edge is the panel's top or bottom instead — the swipe comes in over the
+     * panel's top or bottom edge, and no left/right back swipe can come from it at all: its
+     * motion in panel space runs along the panel, not in from its side. A right-edge swipe on
+     * a Duo's turned inner panel is that case, so it is Home, not iOS back (MainActivity).
+     * PanelView's touch mapping (send, sendBackTouch) is the same rotation: the view's right
+     * edge is the panel's bottom at one quarter turn, its top at three.
+     */
+    static boolean rightEdgeIsPanelSide(int quarterTurns) {
+        return (quarterTurns & 1) == 0;
+    }
 }

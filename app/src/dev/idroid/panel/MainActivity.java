@@ -488,7 +488,7 @@ public class MainActivity extends Activity {
         vision = device == Device.VISION;
         watch = device == Device.WATCH;
         mac = device == Device.MAC;
-        phone = device == Device.PHONE;
+        phone = device.iphone();  // the Lock Screen's gate: an iPhone guest, 14 or Duo
         lastDensityDpi = getResources().getConfiguration().densityDpi;
         if (mac) {
             syncGuestDisplay();
@@ -555,7 +555,7 @@ public class MainActivity extends Activity {
             root.addView(performance, overlayParams);
         }
         setContentView(root);
-        if (device == Device.PHONE && hasPip(this)) panel.onLayout(this::updatePip);
+        if (device.iphone() && hasPip(this)) panel.onLayout(this::updatePip);
         if (Build.VERSION.SDK_INT >= 30) installImmersiveInsetsListener();
         applyImmersiveMode();
         if (!tv && Build.VERSION.SDK_INT >= 34) followBackGestures();
@@ -722,7 +722,7 @@ public class MainActivity extends Activity {
         }
         int edge = panel.takenEdge();
         if (edge == PanelView.EDGE_RIGHT) {
-            if (rightEdgeForwardsToIos(this)) {
+            if (rightEdgeForwardsToIos(this, panel)) {
                 if (panel.backStart(panel.getWidth(), panel.getHeight() / 2f, true)) panel.backEnd(true);
             } else {
                 backWithoutGesture();
@@ -779,7 +779,7 @@ public class MainActivity extends Activity {
                         int swipeEdge = e.getSwipeEdge();
                         boolean left = swipeEdge == BackEvent.EDGE_LEFT;
                         boolean right = swipeEdge == BackEvent.EDGE_RIGHT;
-                        boolean rightForIos = right && rightEdgeForwardsToIos(MainActivity.this);
+                        boolean rightForIos = right && rightEdgeForwardsToIos(MainActivity.this, panel);
                         boolean rightForHome = right && !rightForIos && Device.current(MainActivity.this).ios();
                         fromEdge = !mac && !vision && (left || rightForIos || rightForHome);
                         homeGesture = !mac && rightForHome;
@@ -999,14 +999,22 @@ public class MainActivity extends Activity {
      * iOS's own. Home is the default because Android can take the swipe up from the bottom, and
      * with gesture navigation there is no back button: this may be the only way Home left.
      * iPad, Watch, and Mac guests preserve their existing right-edge Back behavior.
+     * The swipe must also be a swipe in from the panel's own left or right edge: on a turned
+     * picture (a Duo's inner panel unfolded, a phone on its side) the view's right edge is
+     * the panel's top or bottom, and the swipe's motion in panel space runs along the panel
+     * instead of in from its side, so it cannot be iOS back at all — it stays Home, and the
+     * edge is not excluded either (PanelView). Deriving the flag from the Android swipe edge
+     * alone would drop the finger on the panel's bottom or top edge (PanelView.sendBackTouch)
+     * and end the gesture there instead of going back.
      */
-    static boolean rightEdgeForwardsToIos(android.content.Context c) {
-        return Device.current(c) == Device.PHONE
-                && !c.getSharedPreferences("panel", MODE_PRIVATE).getBoolean(RIGHT_EDGE_HOME, true);
+    static boolean rightEdgeForwardsToIos(android.content.Context c, PanelView panel) {
+        return Device.current(c).iphone()
+                && !c.getSharedPreferences("panel", MODE_PRIVATE).getBoolean(RIGHT_EDGE_HOME, true)
+                && panel != null && panel.rightEdgeIsPanelSide();
     }
 
     private boolean wantsScreenPin() {
-        return Device.current(this) == Device.PHONE
+        return Device.current(this).iphone()
                 && getSharedPreferences("panel", MODE_PRIVATE).getBoolean(PIN_SCREEN, false);
     }
 
@@ -1058,29 +1066,32 @@ public class MainActivity extends Activity {
     }
 
     /**
-     * Whether the picture leaves a strip at the top to Android (a phone's setting, off by default).
+     * Whether the picture leaves a strip at the top to Android (an iPhone's setting, off by default).
      * With the picture to the very edge, Android's status bar swipe and its top-edge touch zone can
      * take a swipe or a tap meant for iOS's top edge (Control Center, Notification Center, the
      * buttons at the top of the wallpaper editor). The strip is the status bar's height, 28 dp
      * at most, plus 4: a touch on the picture's own edge is iOS's, one in the strip Android's.
+     * On a Duo's turned inner panel the strip is Android's top, so it lands on the picture's
+     * side, not its top; it only resizes the container (Fill re-stretches, nothing is cropped).
      */
     private boolean leavesRoomAtTop() {
-        return Build.VERSION.SDK_INT >= 30 && Device.current(this) == Device.PHONE
+        return Build.VERSION.SDK_INT >= 30 && Device.current(this).iphone()
                 && getSharedPreferences("panel", MODE_PRIVATE).getBoolean(STATUS_ROOM, false);
     }
 
     /**
      * Whether the picture leaves a thin black strip at the bottom for Android's Home gesture zone
-     * while keeping Android's navigation bar hidden (API 30+, phone, off by default).
+     * while keeping Android's navigation bar hidden (API 30+, iPhone, off by default). On a Duo's
+     * turned inner panel the strip is Android's bottom, so it lands on the dock side.
      */
     private boolean leavesRoomAtBottom() {
-        return Build.VERSION.SDK_INT >= 30 && Device.current(this) == Device.PHONE
+        return Build.VERSION.SDK_INT >= 30 && Device.current(this).iphone()
                 && !keepsNavigationBar()
                 && getSharedPreferences("panel", MODE_PRIVATE).getBoolean(BOTTOM_ROOM, false);
     }
 
     /**
-     * Whether Android's navigation bar stays shown (a phone's setting, off by default): with
+     * Whether Android's navigation bar stays shown (an iPhone's setting, off by default): with
      * every bar hidden, a swipe up from the bottom edge meant for iOS's home indicator can
      * reveal Android's bar instead (three-button navigation, or gestures on some devices).
      */
