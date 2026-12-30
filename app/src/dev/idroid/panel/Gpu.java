@@ -600,7 +600,6 @@ final class Gpu {
                 // drew its compositor on the GPU. That is the Duo graphics regression
                 // on a Mali-G710: same driver, same 3x, same refresh, CPU compositor.
                 if (driver == Driver.SYSTEM
-                if (driver == Driver.SYSTEM
                         && (device == Device.PHONE || device == Device.PAD || device == Device.DUO || device == Device.VISION))
                     order.add(new Attempt(Driver.SYSTEM, true, false, appsOnly ? Probe.APPS : Probe.YES));
                 else if (driver == Driver.PANVK && !duoDropPanvk && panvkBeforeSystem)
