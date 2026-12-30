@@ -18,6 +18,10 @@ public final class IdroidApp extends Application {
     public void onCreate() {
         super.onCreate();
         HostPrivilege.init(this);
+        // Not in :watch, which cannot see the main process's deletions. Before Android 9 the
+        // process has no name to ask for, and Settings alone goes on with it.
+        if (Build.VERSION.SDK_INT >= 28 && getPackageName().equals(getProcessName()))
+            SystemDeletion.resume(this);
     }
 
     @Override
