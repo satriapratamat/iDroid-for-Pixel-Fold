@@ -108,7 +108,28 @@ final class PackageDownload {
     }
 
     static List<Item> items(File fwprep) throws IOException {
-        Process p = new ProcessBuilder(Pin.wrap(fwprep.getPath(), "bootstrap", "list")).start();
+        return parse(runListing(fwprep, "bootstrap", "list"));
+    }
+
+    /**
+     * The one Irisin package the guest daemon installs from a staged file for
+     * {@code layout} (fwprep's to say: name, size, SHA-256 and URL, as {@link #parse}
+     * reads them). It is the package Bootstrap Install stages into the guest
+     * instead of letting the guest fetch the latest release itself.
+     */
+    static Item stagedIrisinItem(File fwprep, String layout) throws IOException {
+        List<Item> items = parse(runListing(fwprep, "bootstrap", "staged", layout));
+        if (items.size() != 1) throw new IOException("fwprep names no staged Irisin package for " + layout);
+        return items.get(0);
+    }
+
+    /** The output of {@code fwprep} with these arguments, as text. */
+    private static String runListing(File fwprep, String... args) throws IOException {
+        String what = String.join(" ", args);
+        String[] cmd = new String[args.length + 1];
+        cmd[0] = fwprep.getPath();
+        System.arraycopy(args, 0, cmd, 1, args.length);
+        Process p = new ProcessBuilder(Pin.wrap(cmd)).start();
         try (InputStream in = p.getInputStream()) {
             java.io.ByteArrayOutputStream all = new java.io.ByteArrayOutputStream();
             byte[] buf = new byte[4096];
@@ -119,10 +140,10 @@ final class PackageDownload {
             } catch (InterruptedException e) {
                 p.destroyForcibly();
                 Thread.currentThread().interrupt();
-                throw new InterruptedIOException("interrupted waiting for fwprep bootstrap list");
+                throw new InterruptedIOException("interrupted waiting for fwprep " + what);
             }
-            if (status != 0) throw new IOException("fwprep bootstrap list failed (exit " + status + ")");
-            return parse(new String(all.toByteArray(), StandardCharsets.UTF_8));
+            if (status != 0) throw new IOException("fwprep " + what + " failed (exit " + status + ")");
+            return new String(all.toByteArray(), StandardCharsets.UTF_8);
         } finally {
             p.destroy();
         }

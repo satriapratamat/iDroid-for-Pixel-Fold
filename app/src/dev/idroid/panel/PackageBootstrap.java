@@ -91,6 +91,66 @@ final class PackageBootstrap {
         return !isInstalled(root) && new File(root, "private/var/jb/.installed_dopamine").exists();
     }
 
+    /**
+     * Where the guest daemon looks for a staged Irisin package: it copies
+     * {@code /var/root/Library/Caches/vphoned-irisin-<uuid>.deb} into its work
+     * area instead of downloading the latest Irisin release, so Bootstrap
+     * Install works when the guest cannot reach GitHub (its trust store does
+     * not know Let's Encrypt's Generation-Y roots). The host writes it here,
+     * under the guest root.
+     */
+    static final String STAGED_DIR = "private/var/root/Library/Caches";
+    static final String STAGED_PREFIX = "vphoned-irisin-";
+    /** Largest staged package the daemon accepts (64 MiB). */
+    static final long STAGED_MAX_BYTES = 64L * 1024 * 1024;
+
+    /** The guest path of a staged Irisin package with this id. */
+    static String stagedGuestPath(String uuid) {
+        return "/var/root/Library/Caches/" + STAGED_PREFIX + uuid + ".deb";
+    }
+
+    /**
+     * Stages {@code deb} for the guest daemon's Bootstrap Install: copies it
+     * under the guest root as {@code vphoned-irisin-<uuid>.deb} and returns the
+     * guest path to pass as {@code package_path}. Stale staged packages from
+     * earlier attempts are removed first. The daemon removes the staged file
+     * once it has copied it.
+     */
+    static String stageIrisinPackage(File root, File deb) throws IOException {
+        if (deb == null || !Files.isRegularFile(deb.toPath(), LinkOption.NOFOLLOW_LINKS)) {
+            throw new IOException("staged Irisin package is not a regular file: " + deb);
+        }
+        long size = Files.size(deb.toPath());
+        if (size <= 0 || size > STAGED_MAX_BYTES) {
+            throw new IOException("staged Irisin package is not a file under 64 MiB: " + deb);
+        }
+        File dir = new File(root, STAGED_DIR);
+        if (!dir.isDirectory() && !dir.mkdirs()) throw new IOException("cannot create " + dir);
+        File[] stale = dir.listFiles();
+        if (stale != null) {
+            for (File f : stale) {
+                if (f.getName().startsWith(STAGED_PREFIX) && f.getName().endsWith(".deb")) {
+                    Files.deleteIfExists(f.toPath());
+                }
+            }
+        }
+        String uuid = java.util.UUID.randomUUID().toString();
+        String name = STAGED_PREFIX + uuid + ".deb";
+        File tmp = new File(dir, name + ".new");
+        try (InputStream in = new FileInputStream(deb);
+             OutputStream out = createNewTemp(tmp)) {
+            byte[] buf = new byte[65536];
+            for (int n; (n = in.read(buf)) > 0; ) out.write(buf, 0, n);
+        }
+        setPosixMode(tmp, 0644, false);
+        File dst = new File(dir, name);
+        Files.deleteIfExists(dst.toPath());
+        if (!tmp.renameTo(dst)) {
+            Files.move(tmp.toPath(), dst.toPath(), StandardCopyOption.REPLACE_EXISTING);
+        }
+        return stagedGuestPath(uuid);
+    }
+
     static void installOrRefresh(Archive archive, File root, boolean enabled) throws IOException {
         installOrRefresh(archive, root, enabled, PackageBootstrap::setPosixMode);
     }

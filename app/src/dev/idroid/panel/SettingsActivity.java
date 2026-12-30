@@ -1841,7 +1841,17 @@ public final class SettingsActivity extends Activity {
             DaemonClient.InstallResult result = null;
             IOException failure = null;
             try {
-                result = client.installBootstrap(layout, alsoOwnGoal, null, status -> runOnUiThread(() -> {
+                String stagedPackage = null;
+                if (current.ios()) {
+                    runOnUiThread(() -> {
+                        if (!isFinishing() && !isDestroyed() && progress.isShowing()) {
+                            statusLabel.setText(R.string.settings_bootstrap_phase_downloading);
+                            bar.setIndeterminate(true);
+                        }
+                    });
+                    stagedPackage = stageBootstrapPackage(root, layout);
+                }
+                result = client.installBootstrap(layout, alsoOwnGoal, stagedPackage, status -> runOnUiThread(() -> {
                     if (!isFinishing() && !isDestroyed() && progress.isShowing()) {
                         updateBootstrapProgressUi(status, statusLabel, detailLabel, bar);
                     }
@@ -1881,6 +1891,39 @@ public final class SettingsActivity extends Activity {
                 }
             });
         }, "bootstrap-install").start();
+    }
+
+    /**
+     * Stages the pinned Irisin package for {@code layout} into the guest for
+     * Bootstrap Install, or null where that is not possible: the daemon then
+     * falls back to fetching the latest release itself, as before. The
+     * download uses the host's trust store and is checked against fwprep's
+     * pinned size and SHA-256, so a guest that cannot validate GitHub's
+     * certificate chain still gets its bootstrap. Only iOS layouts have a
+     * pinned package; tvOS keeps the live lookup.
+     */
+    private String stageBootstrapPackage(java.io.File root, String layout) {
+        try {
+            java.io.File home = root.getParentFile();
+            if (home == null) return null;
+            final android.content.Context app = getApplicationContext();
+            java.io.File fwprep = new java.io.File(app.getApplicationInfo().nativeLibraryDir, "libfwprep.so");
+            if (!fwprep.isFile()) return null;
+            String version = "iDroid";
+            try {
+                version = "iDroid/" + app.getPackageManager().getPackageInfo(app.getPackageName(), 0).versionName;
+            } catch (Exception ignored) {
+            }
+            java.io.File dir = new java.io.File(home, "bootstrap-irisin");
+            PackageDownload.Item item = PackageDownload.stagedIrisinItem(fwprep, layout);
+            PackageDownload.fetch(java.util.Collections.singletonList(item), dir,
+                    PackageDownload.https(version), (done, total) -> { },
+                    new java.util.concurrent.atomic.AtomicBoolean(false));
+            return PackageBootstrap.stageIrisinPackage(root, new java.io.File(dir, item.name));
+        } catch (Exception e) {
+            android.util.Log.w("iDroid", "could not stage Irisin for Bootstrap Install; using the live lookup", e);
+            return null;
+        }
     }
 
     private void updateBootstrapProgressUi(DaemonClient.BootstrapStatus status,
