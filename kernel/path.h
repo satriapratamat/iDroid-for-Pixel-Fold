@@ -168,6 +168,10 @@ int resolve(const char* guest, bool follow_last, char* host_out, char* guest_out
 int resolve_stat(const char* guest, bool follow_last, char* host_out, struct stat* st_out,
                  bool* have_st, const char* base_guest = nullptr, char* guest_out = nullptr);
 
+// For a resolved guest path, the inode of a directory the walker already saw on
+// the sealed macOS system volume. Zero for a miss, a link or a mutable path.
+uint64_t cached_sealed_directory_inode(const char* guest);
+
 // Resolved host paths. After link fails, return the Linux errno or zero for
 // a shared WebKit cache body (NetworkCache on iOS, WebKitCache on macOS),
 // /private/var/jb backups, or same-directory target-derived `.tmp` staged
