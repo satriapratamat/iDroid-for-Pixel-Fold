@@ -364,13 +364,14 @@ final class Kernel {
                 cmd.add("--dynamic-island");
                 cmd.add(islandMode);
             }
-        } else if (device == Device.DUO && !DuoDisplay.overrides(extra)) {
+        } else if (device == Device.DUO) {
             // The Duo's panels at the chosen scale, 2x by default: the outer as
             // --phone-display, the inner as --panel2. The points never change, so
             // SpringBoard's Duo layout, dock and status bar stay the Duo's own at
             // either scale; only the pixels per point change. MobileGestalt caches
             // the scale, so its cache is dropped when the scale changes, as the
-            // phone's is above (PhoneDisplay.refreshScale).
+            // phone's is above (PhoneDisplay.refreshScale) — that runs even where
+            // ikernel.args overrides a panel, since the scale still changed.
             int scale = DuoDisplay.scale(c);
             android.content.SharedPreferences prefs =
                     c.getSharedPreferences(DuoDisplay.PREFS, Context.MODE_PRIVATE);
@@ -380,16 +381,30 @@ final class Kernel {
                     prefs.edit().putInt("boot-scale", scale).commit();
                 else Log.w(TAG, "could not refresh MobileGestalt scale");
             }
-            cmd.add("--phone-display");
-            cmd.add(DuoDisplay.outerSpec(c));
-            cmd.add("--panel2");
-            cmd.add(DuoDisplay.innerSpec(c));
+            // Each panel is gated on its own option only: the two are independent
+            // in ikernel (main.cpp: --phone-display and --panel set display 0,
+            // --panel2 sets display 1), so a stale --phone-display line in
+            // ikernel.args must not take the inner panel with it. Without a
+            // --panel2 of its own the inner panel falls back to the identity's
+            // 2007x2853, which at 2x is a 1.5x canvas and lays SpringBoard out
+            // as one and a half pages, icons colliding at the right edge. A
+            // --panel2 in ikernel.args still wins: the app's comes first and a
+            // later one of the same name replaces it.
+            if (!DuoDisplay.overridesOuter(extra)) {
+                cmd.add("--phone-display");
+                cmd.add(DuoDisplay.outerSpec(c));
+            }
+            if (!DuoDisplay.overridesInner(extra)) {
+                cmd.add("--panel2");
+                cmd.add(DuoDisplay.innerSpec(c));
+            }
         }
         // A Duo draws at its own panels (DuoDisplay): the outer at the chosen scale as
         // --phone-display above and the inner as --panel2. Serving the host's own geometry
         // was tried on the Pixel Fold and made SpringBoard lay the unfolded screen out as
-        // a portrait grid rotated onto a landscape screen. A --phone-display, --panel or
-        // --panel2 in ikernel.args still wins over the identity's panels.
+        // a portrait grid rotated onto a landscape screen. A --phone-display or --panel in
+        // ikernel.args still wins over the identity's outer panel, and a --panel2 over its
+        // inner one — each on its own, so one stale line cannot take the other panel.
         if (cpuDisplay) {
             // Drawn on the CPU there are no GPU options, --refresh included: at most ikernel's
             // default 60, whatever the screen allows, or Settings' refresh rate where lower.

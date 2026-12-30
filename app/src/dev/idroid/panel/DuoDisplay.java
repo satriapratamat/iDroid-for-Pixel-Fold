@@ -79,10 +79,22 @@ final class DuoDisplay {
         return p[0] + "x" + p[1];
     }
 
-    /** Whether ikernel.args already overrides the Duo's panels, which then win over the scale. */
-    static boolean overrides(java.util.List<String> args) {
+    /**
+     * Whether ikernel.args already sets the outer panel, which then wins over the scale:
+     * --phone-display sets it as the identity's display, --panel as the kernel's own
+     * panel size. Either says nothing about the inner panel, so it does not stop the
+     * app passing --panel2 for that one.
+     */
+    static boolean overridesOuter(java.util.List<String> args) {
         for (String a : args)
-            if ("--phone-display".equals(a) || "--panel2".equals(a) || "--panel".equals(a)) return true;
+            if ("--phone-display".equals(a) || "--panel".equals(a)) return true;
+        return false;
+    }
+
+    /** Whether ikernel.args already sets the inner panel (--panel2), which then wins over the scale. */
+    static boolean overridesInner(java.util.List<String> args) {
+        for (String a : args)
+            if ("--panel2".equals(a)) return true;
         return false;
     }
 
