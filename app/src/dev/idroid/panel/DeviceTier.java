@@ -30,6 +30,8 @@ final class DeviceTier {
     /** Minimum peak clock (kHz) for an all-big/4+-big Armv9 cluster without a prime X-core
      *  (e.g. Dimensity 8300 at 3.35 GHz / 8400 at 3.25 GHz) to stay in the high tier. */
     static final long ARMV9_HIGH_CLOCK_KHZ = 3_100_000L;
+    /** Minimum supported physical RAM (GB). */
+    static final int MIN_SUPPORTED_MEMORY_GB = 6;
 
     private static final long IMPL_ARM = 0x41;
     private static final long IMPL_HISILICON = 0x48;
@@ -39,6 +41,26 @@ final class DeviceTier {
     private static volatile boolean flagshipCpuCached;
 
     private DeviceTier() { }
+
+    /**
+     * The device's memory as sold (GB): what Android reports, rounded up to the nearest size sold,
+     * or 0 if unavailable.
+     */
+    static int soldMemoryGb(long totalMemoryBytes) {
+        if (totalMemoryBytes <= 0) return 0;
+        for (int gb : new int[] {2, 3, 4, 6, 8, 10, 12, 16, 18, 20, 24})
+            if (totalMemoryBytes <= ((long) gb << 30)) return gb;
+        return 32;
+    }
+
+    /**
+     * Whether a device with the given reported physical RAM meets the 6 GB minimum.
+     * Unreadable / zero values stay allowed so a faulty sysinfo read never blocks setup.
+     */
+    static boolean memorySupported(long totalMemoryBytes) {
+        int sold = soldMemoryGb(totalMemoryBytes);
+        return sold == 0 || sold >= MIN_SUPPORTED_MEMORY_GB;
+    }
 
     /**
      * Whether Auto display settings should prefer the lighter 2× / 60 Hz tier for a device
