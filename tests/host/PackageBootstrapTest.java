@@ -643,6 +643,38 @@ public final class PackageBootstrapTest {
             check(Integer.valueOf(0600).equals(linkModes.get("data/placeholder-link.key")),
                     "placeholder-mode hardlink fallback matches target 0600: " + linkModes);
 
+            // 9. Staging an Irisin package copies it under the guest root at
+            //    the daemon's staged path, removes stale staged packages, and
+            //    refuses a symlink or an empty file.
+            Path stageRoot = Files.createDirectory(tmp.resolve("stage-root"));
+            Path deb = Files.write(stageRoot.resolve("irisin.deb"),
+                    "irisin-package".getBytes(StandardCharsets.UTF_8));
+            Path cacheDir = stageRoot.resolve("private/var/root/Library/Caches");
+            Files.createDirectories(cacheDir);
+            Files.write(cacheDir.resolve("vphoned-irisin-00000000-0000-0000-0000-000000000000.deb"),
+                    "stale".getBytes(StandardCharsets.UTF_8));
+            Files.write(cacheDir.resolve("keep.txt"), "keep".getBytes(StandardCharsets.UTF_8));
+            String guestPath = PackageBootstrap.stageIrisinPackage(stageRoot.toFile(), deb.toFile());
+            check(guestPath.matches("/var/root/Library/Caches/vphoned-irisin-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\\.deb"),
+                    "staged guest path carries a UUID: " + guestPath);
+            Path staged = cacheDir.resolve(guestPath.substring("/var/root/Library/Caches/".length()));
+            check(Arrays.equals(Files.readAllBytes(staged), "irisin-package".getBytes(StandardCharsets.UTF_8)),
+                    "staged package content matches");
+            check(!Files.exists(cacheDir.resolve("vphoned-irisin-00000000-0000-0000-0000-000000000000.deb")),
+                    "stale staged package removed");
+            check(Files.exists(cacheDir.resolve("keep.txt")), "unrelated cache file kept");
+            Path link = stageRoot.resolve("link.deb");
+            Files.createSymbolicLink(link, deb);
+            try {
+                PackageBootstrap.stageIrisinPackage(stageRoot.toFile(), link.toFile());
+                throw new AssertionError("symlinked package staged");
+            } catch (IOException expected) { }
+            Path empty = Files.write(stageRoot.resolve("empty.deb"), new byte[0]);
+            try {
+                PackageBootstrap.stageIrisinPackage(stageRoot.toFile(), empty.toFile());
+                throw new AssertionError("empty package staged");
+            } catch (IOException expected) { }
+
         } finally {
             deleteTree(tmp);
         }

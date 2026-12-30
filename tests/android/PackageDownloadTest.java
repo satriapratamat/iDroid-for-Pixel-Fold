@@ -132,6 +132,24 @@ final class PackageDownloadTest {
                     while (in.read(b) != -1) { }
                 }
             }, "non-zero fwprep bootstrap tar exit reported");
+
+            // 6. stagedIrisinItem must take the one pinned package for a layout,
+            //    and reject a listing that names none or more than one.
+            File fakeStaged = tmp.resolve("fake-staged.sh").toFile();
+            String stagedLine = "wiki.qaq.irisin_5.2.2_iphoneos-arm64e.deb\t5048612\t" + digest
+                    + "\thttps://example.com/irisin.deb\n";
+            Files.write(fakeStaged.toPath(), ("#!/bin/sh\nif [ \"$2\" = staged ] && [ \"$3\" = roothide ]; then printf '"
+                    + stagedLine.replace("\n", "\\n") + "'; elif [ \"$2\" = staged ] && [ \"$3\" = twice ]; then printf '"
+                    + stagedLine.replace("\n", "\\n") + "'; printf '" + stagedLine.replace("\n", "\\n")
+                    + "'; else exit 2; fi\n").getBytes(StandardCharsets.UTF_8));
+            check(fakeStaged.setExecutable(true), "chmod fake-staged.sh");
+            PackageDownload.Item staged = PackageDownload.stagedIrisinItem(fakeStaged, "roothide");
+            check("wiki.qaq.irisin_5.2.2_iphoneos-arm64e.deb".equals(staged.name) && staged.size == 5048612L,
+                    "staged Irisin item for roothide");
+            expectIOError(() -> PackageDownload.stagedIrisinItem(fakeStaged, "rootless"),
+                    "staged Irisin item for another layout rejected");
+            expectIOError(() -> PackageDownload.stagedIrisinItem(fakeStaged, "twice"),
+                    "staged Irisin listing with two packages rejected");
         } finally {
             Files.walk(tmp).sorted((a, b) -> b.compareTo(a)).forEach(p -> p.toFile().delete());
         }
