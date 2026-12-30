@@ -114,3 +114,7 @@ Runtime-allow-transient-Memoryless-colour-attachment.patch
 Runtime-prefer-samples_beside-over-feedback-loop-in-.patch
 Runtime-disable-bufferDeviceAddressCaptureReplay-on-.patch
 Runtime-make-a-heap-texture-an-image-of-its-own-wher.patch
+Track-sampled-and-second-plane-fetch-tail-slots-in-t.patch
+Runtime-give-a-compute-pipeline-s-feedback-a-place-f.patch
+Runtime-clamp-maxFragmentDualSrcAttachments-to-1-on-.patch
+Runtime-choose-the-zero-source-memory-type-from-its-.patch
