@@ -1748,10 +1748,11 @@ void load() {
   // to 2 while display1 still said 3, so the guest sized that display's surface
   // 669x951pt x 3 = 2007x2853 on a 1338x1902 display -- the 1.5-page overflow. Patch it
   // to the boot's scale too. The outer panel's display0 is left alone: its scale already
-  // follows /chosen through MobileGestalt's main screen. On the real firmware display1
-  // carries no scale property at all (the 2x diagnostic build said so), so there is
-  // nothing to rewrite: add the property instead, in the order the tree writes its
-  // cells (the value in the first byte, as /chosen's display-scale).
+  // follows /chosen through MobileGestalt's main screen. The property is named
+  // display-scale, as /chosen's is -- not scale: the 2x diagnostic build found no
+  // property named scale on display1, and the one it added was ignored, while
+  // display-scale was there all along. If the property is missing, add it in the
+  // order the tree writes its cells (the value in the first byte, as /chosen's).
   if (identity::display_scale() != 3) {
     const unsigned scale = identity::display_scale();
     // Diagnostic: say in the boot log whether the patch found the node and rewrote it,
@@ -1775,25 +1776,25 @@ void load() {
           if (!props.empty()) props += ",";
           props += pkey;
         }
-        const Value* v = child.props.get("scale");
+        const Value* v = child.props.get("display-scale");
         if (!v) {
-          // No scale property to rewrite: add one, in the order the tree writes
-          // its cells (the value in the first byte, as /chosen's display-scale).
+          // No display-scale property to rewrite: add one, in the order the tree
+          // writes its cells (the value in the first byte, as /chosen's display-scale).
           Value added;
           added.t = Value::kData;
           added.s = std::string(1, static_cast<char>(scale)) + std::string(3, '\0');
-          set_prop(child.props, "scale", std::move(added));
-          outcome = "display1 has no scale property (props: " +
+          set_prop(child.props, "display-scale", std::move(added));
+          outcome = "display1 has no display-scale property (props: " +
                     (props.empty() ? std::string("none") : props) +
-                    "); added scale " + std::to_string(scale) + " (little-endian cell)";
+                    "); added display-scale " + std::to_string(scale) + " (little-endian cell)";
           continue;
         }
         if (v->t != Value::kData) {
-          outcome = "display1 scale is not data";
+          outcome = "display1 display-scale is not data";
           continue;
         }
         if (v->s.size() != 4) {
-          outcome = "display1 scale is " + std::to_string(v->s.size()) + " bytes, not 4";
+          outcome = "display1 display-scale is " + std::to_string(v->s.size()) + " bytes, not 4";
           continue;
         }
         // A device-tree cell, read in the order the tree wrote it: rewrite the value
@@ -1803,21 +1804,21 @@ void load() {
         const unsigned char b3 = static_cast<unsigned char>(bytes[3]);
         if (b0 == 0 && b3 >= 1 && b3 <= 4) {
           bytes[3] = static_cast<char>(scale);  // big-endian cell
-          outcome = "/product/display1 scale " + std::to_string(b3) + " -> " +
+          outcome = "/product/display1 display-scale " + std::to_string(b3) + " -> " +
                     std::to_string(scale) + " (big-endian cell)";
         } else if (b3 == 0 && b0 >= 1 && b0 <= 4) {
           bytes[0] = static_cast<char>(scale);  // little-endian cell
-          outcome = "/product/display1 scale " + std::to_string(b0) + " -> " +
+          outcome = "/product/display1 display-scale " + std::to_string(b0) + " -> " +
                     std::to_string(scale) + " (little-endian cell)";
         } else {
-          outcome = "display1 scale cell is not a scale value (first byte " +
+          outcome = "display1 display-scale cell is not a scale value (first byte " +
                     std::to_string(b0) + ", last byte " + std::to_string(b3) + ")";
           continue;  // not a scale the tree wrote: leave it alone
         }
         Value next;
         next.t = Value::kData;
         next.s = bytes;
-        set_prop(child.props, "scale", std::move(next));
+        set_prop(child.props, "display-scale", std::move(next));
       }
     }
     if (found_product && !found_display1)

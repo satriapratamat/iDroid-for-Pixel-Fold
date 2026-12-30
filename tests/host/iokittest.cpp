@@ -3224,7 +3224,7 @@ int main() {
           {"display-index", Val::data(std::string("\0\0\0\x01", 4))},
           {"surface-type", Val::data(std::string("\0\0\0\x02", 4))},
           {"display-rotation", Val::data(std::string("\0\0\x01\x0e", 4))},  // 270
-          {"scale", Val::data(std::string("\0\0\0\x03", 4))},
+          {"display-scale", Val::data(std::string("\0\0\0\x03", 4))},
       })},
       {"children", Val::arrOf({})},
   });
@@ -3603,7 +3603,7 @@ int main() {
     if (child == 0) {
       iokit::g_panel2_width = 1338;
       iokit::g_panel2_height = 1902;
-      auto read_scale = [](const char* name, std::string* reply) {
+      auto read_scale = [](const char* name, const char* prop, std::string* reply) {
         std::string match =
             std::string("<dict><key>IONameMatch</key><string>") + name + "</string></dict>";
         std::string m;
@@ -3611,15 +3611,15 @@ int main() {
         const uint64_t node = ask_port(2873, mig::Kobj::kIoMain, 0, m);
         if (node == ~0ull) return false;
         std::string key;
-        putCStr(key, "scale");
+        putCStr(key, prop);
         put32(key, 16);
         return ask(2812, static_cast<uint32_t>(node), key, reply) == 0;
       };
       std::string inner, outer;
-      expect("find display1", read_scale("display1", &inner), 1);
+      expect("find display1", read_scale("display1", "display-scale", &inner), 1);
       expect("display1 scale follows the boot", inner.size() >= 8 && u32At(inner, 0) == 4 &&
                  inner.substr(4, 4) == std::string("\0\0\0\x02", 4), 1);
-      expect("find display0", read_scale("display0", &outer), 1);
+      expect("find display0", read_scale("display0", "scale", &outer), 1);
       expect("display0 scale untouched", outer.size() >= 8 && u32At(outer, 0) == 4 &&
                  outer.substr(4, 4) == std::string("\0\0\0\x03", 4), 1);
       fflush(stdout);
@@ -3635,7 +3635,7 @@ int main() {
     for (auto& [key, value] : le1.dict)
       if (key == "props")
         for (auto& [pkey, pvalue] : value.dict)
-          if (pkey == "scale") pvalue = Val::data(std::string("\x03\0\0\0", 4));
+          if (pkey == "display-scale") pvalue = Val::data(std::string("\x03\0\0\0", 4));
     Val leProduct = product;
     for (auto& [key, value] : leProduct.dict)
       if (key == "children") value = Val::arrOf({display0, le1});
@@ -3663,7 +3663,7 @@ int main() {
       const uint64_t node = ask_port(2873, mig::Kobj::kIoMain, 0, match);
       expect("find display1 (little-endian)", node != ~0ull, 1);
       std::string key, reply;
-      putCStr(key, "scale");
+      putCStr(key, "display-scale");
       put32(key, 16);
       expect("display1 scale (little-endian)", ask(2812, static_cast<uint32_t>(node), key, &reply) == 0, 1);
       expect("display1 scale follows the boot (little-endian)",
@@ -3690,7 +3690,7 @@ int main() {
     for (auto& [key, value] : noScale1.dict)
       if (key == "props")
         value.dict.erase(std::remove_if(value.dict.begin(), value.dict.end(),
-                                        [](const auto& kv) { return kv.first == "scale"; }),
+                                        [](const auto& kv) { return kv.first == "display-scale"; }),
                          value.dict.end());
     Val noScaleProduct = product;
     for (auto& [key, value] : noScaleProduct.dict)
@@ -3719,7 +3719,7 @@ int main() {
       const uint64_t node = ask_port(2873, mig::Kobj::kIoMain, 0, match);
       expect("find display1 (no scale property)", node != ~0ull, 1);
       std::string key, reply;
-      putCStr(key, "scale");
+      putCStr(key, "display-scale");
       put32(key, 16);
       expect("display1 scale added", ask(2812, static_cast<uint32_t>(node), key, &reply) == 0, 1);
       expect("display1 scale follows the boot (added)",
