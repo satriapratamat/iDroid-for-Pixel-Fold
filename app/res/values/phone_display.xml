@@ -27,7 +27,7 @@
     <string name="phone_quality_auto">Auto · 2× on mid/low-tier devices or with Android Battery Saver at boot, otherwise 3×</string>
     <string name="phone_quality_auto_resolved">Auto · %1$d× · %2$s</string>
     <string name="duo_display_fill">Fill screen</string>
-    <string name="duo_display_fill_detail">Fills the whole screen edge to edge with no crop, so the whole stock Duo layout stays visible — widgets on the left, app icons on the right, dock and status bar whole. The picture is stretched to the screen's shape instead of cropped, so on the inner screen it is about 18%% wider than the Duo's own shape and icons look slightly wider. With it off, the picture is fitted instead, with wallpaper-filled bars and the stock Duo layout. The fill itself applies immediately.</string>
+    <string name="duo_display_fill_detail">Fills the whole screen edge to edge with no crop, so the whole stock Duo layout stays visible — widgets on the left, app icons on the right, dock and status bar whole. The picture is stretched to the screen\'s shape instead of cropped, so on the inner screen it is about 18%% wider than the Duo\'s own shape and icons look slightly wider. With it off, the picture is fitted instead, with wallpaper-filled bars and the stock Duo layout. The fill itself applies immediately.</string>
     <string name="settings_dynamic_island">Dynamic Island</string>
     <string name="settings_dynamic_island_off">Off</string>
     <string name="settings_dynamic_island_activities">With Live Activities</string>
