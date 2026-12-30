@@ -1826,6 +1826,26 @@ void load() {
                 (product_children.empty() ? std::string("none") : product_children) + ")";
     logf("ikernel: Duo display1 scale: %s", outcome.c_str());
   }
+  // Diagnostic: the panel's own node (dispsec) is the only remaining in-registry
+  // source of the 2007x2853 the guest sizes display 1's surface from. Say what
+  // properties it carries, and the value of any 4-byte cell, so the pixel-size
+  // properties -- if they are there -- can be named instead of guessed. (The
+  // framebuffer service child is also named dispsec; its class tells it apart.)
+  for (auto& n : g_nodes) {
+    if (n.name != "dispsec") continue;
+    std::string props;
+    for (auto& [pkey, pval] : n.props.dict) {
+      if (!props.empty()) props += ",";
+      props += pkey;
+      if (pval.t == Value::kData && pval.s.size() == 4) {
+        const unsigned char* b = reinterpret_cast<const unsigned char*>(pval.s.data());
+        const unsigned le = b[0] | (b[1] << 8) | (b[2] << 16) | (b[3] << 24);
+        const unsigned be = (b[0] << 24) | (b[1] << 16) | (b[2] << 8) | b[3];
+        props += "(4B le=" + std::to_string(le) + " be=" + std::to_string(be) + ")";
+      }
+    }
+    logf("ikernel: Duo dispsec: class %s props: %s", n.cls.c_str(), props.c_str());
+  }
   // MobileGestalt's DeviceSupportsDynamicIsland is /product's island-notch-location being
   // nonzero. A firmware made for an island iPhone says so itself, and keeps its island whatever
   // --dynamic-island says: its screen has no notch to fall back to.
