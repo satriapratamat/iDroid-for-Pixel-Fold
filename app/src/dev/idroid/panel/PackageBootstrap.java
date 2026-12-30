@@ -134,7 +134,11 @@ final class PackageBootstrap {
                 }
             }
         }
-        String uuid = java.util.UUID.randomUUID().toString();
+        // Uppercase: the daemon re-serialises the UUID with Foundation's
+        // UUID.uuidString (uppercase) and compares the staged path for exact
+        // equality, so a lowercase UUID is always rejected as "Invalid
+        // staged Irisin package path".
+        String uuid = java.util.UUID.randomUUID().toString().toUpperCase(java.util.Locale.ROOT);
         String name = STAGED_PREFIX + uuid + ".deb";
         File tmp = new File(dir, name + ".new");
         try (InputStream in = new FileInputStream(deb);

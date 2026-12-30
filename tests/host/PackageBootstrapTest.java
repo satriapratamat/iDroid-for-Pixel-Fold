@@ -655,8 +655,8 @@ public final class PackageBootstrapTest {
                     "stale".getBytes(StandardCharsets.UTF_8));
             Files.write(cacheDir.resolve("keep.txt"), "keep".getBytes(StandardCharsets.UTF_8));
             String guestPath = PackageBootstrap.stageIrisinPackage(stageRoot.toFile(), deb.toFile());
-            check(guestPath.matches("/var/root/Library/Caches/vphoned-irisin-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\\.deb"),
-                    "staged guest path carries a UUID: " + guestPath);
+            check(guestPath.matches("/var/root/Library/Caches/vphoned-irisin-[0-9A-F]{8}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{12}\\.deb"),
+                    "staged guest path carries an uppercase UUID: " + guestPath);
             Path staged = cacheDir.resolve(guestPath.substring("/var/root/Library/Caches/".length()));
             check(Arrays.equals(Files.readAllBytes(staged), "irisin-package".getBytes(StandardCharsets.UTF_8)),
                     "staged package content matches");
