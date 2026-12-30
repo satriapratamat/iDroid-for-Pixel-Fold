@@ -3239,6 +3239,19 @@ int main() {
       })},
       {"children", Val::arrOf({display0, display1})},
   });
+  Val dispsec = Val::dictOf({
+      {"name", Val("dispsec")},
+      {"class", Val("IOService")},
+      {"chain", Val::arrOf({Val("IOService"), Val("IORegistryEntry"), Val("OSObject")})},
+      {"id", Val(17)},
+      {"planes", Val(2)},
+      {"props", Val::dictOf({
+          {"canvas-width", Val::data(std::string("\xd7\x07\0\0", 4))},   // 2007
+          {"canvas-height", Val::data(std::string("\x25\x0b\0\0", 4))},  // 2853
+          {"surface-type", Val::data(std::string("\0\0\0\x02", 4))},
+      })},
+      {"children", Val::arrOf({})},
+  });
   Val dtRoot = Val::dictOf({
       {"name", Val("device-tree")},
       {"class", Val("IOService")},
@@ -3248,7 +3261,7 @@ int main() {
       {"props", Val::dictOf({
           {"name", Val::data(std::string("device-tree\0", 12))},
       })},
-      {"children", Val::arrOf({product})},
+      {"children", Val::arrOf({product, dispsec})},
   });
   Val surfaceRoot = Val::dictOf({
       {"name", Val("IOSurfaceRoot")},
@@ -3737,6 +3750,39 @@ int main() {
     } else {
       return 2;
     }
+  }
+  // A Duo at 2x: the second panel's canvas follows the boot's panel size, so the
+  // guest allocates a 1338x1902 surface for display 1, not the firmware's
+  // 2007x2853 one. With display-scale 2 that keeps 669x951pt exact.
+  {
+    fflush(stdout);
+    pid_t child = fork();
+    if (child == 0) {
+      iokit::g_panel2_width = 1338;
+      iokit::g_panel2_height = 1902;
+      auto read_canvas = [](const char* prop, std::string* reply) {
+        std::string match = "<dict><key>IONameMatch</key><string>dispsec</string></dict>";
+        std::string m;
+        putCStr(m, match.c_str());
+        const uint64_t node = ask_port(2873, mig::Kobj::kIoMain, 0, m);
+        if (node == ~0ull) return false;
+        std::string key;
+        putCStr(key, prop);
+        put32(key, 16);
+        return ask(2812, static_cast<uint32_t>(node), key, reply) == 0;
+      };
+      std::string w, h;
+      expect("find dispsec", read_canvas("canvas-width", &w), 1);
+      expect("dispsec canvas-width follows the boot", w.size() >= 8 && u32At(w, 0) == 4 &&
+                 w.substr(4, 4) == std::string("\x3a\x05\0\0", 4), 1);
+      expect("find dispsec canvas-height", read_canvas("canvas-height", &h), 1);
+      expect("dispsec canvas-height follows the boot", h.size() >= 8 && u32At(h, 0) == 4 &&
+                 h.substr(4, 4) == std::string("\x6e\x07\0\0", 4), 1);
+      fflush(stdout);
+      _exit(failures ? 1 : 0);
+    }
+    int status = 0;
+    expect("duo dispsec canvas", child > 0 && waitpid(child, &status, 0) == child && status == 0, 1);
   }
   // A fold: the outer panel goes off as the inner one's first picture comes. The link moves to
   // the inner one, and its power is the last told: never the outer one's off told after it.

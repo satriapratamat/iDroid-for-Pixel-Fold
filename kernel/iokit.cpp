@@ -1826,25 +1826,61 @@ void load() {
                 (product_children.empty() ? std::string("none") : product_children) + ")";
     logf("ikernel: Duo display1 scale: %s", outcome.c_str());
   }
-  // Diagnostic: the panel's own node (dispsec) is the only remaining in-registry
-  // source of the 2007x2853 the guest sizes display 1's surface from. Say what
-  // properties it carries, and the value of any 4-byte cell, so the pixel-size
-  // properties -- if they are there -- can be named instead of guessed. (The
-  // framebuffer service child is also named dispsec; its class tells it apart.)
-  for (auto& n : g_nodes) {
-    if (n.name != "dispsec") continue;
-    std::string props;
-    for (auto& [pkey, pval] : n.props.dict) {
-      if (!props.empty()) props += ",";
-      props += pkey;
-      if (pval.t == Value::kData && pval.s.size() == 4) {
-        const unsigned char* b = reinterpret_cast<const unsigned char*>(pval.s.data());
-        const unsigned le = b[0] | (b[1] << 8) | (b[2] << 16) | (b[3] << 24);
-        const unsigned be = (b[0] << 24) | (b[1] << 16) | (b[2] << 8) | b[3];
-        props += "(4B le=" + std::to_string(le) + " be=" + std::to_string(be) + ")";
+  // Duo's dispsec IOService node holds the backing surface dimensions in
+  // canvas-width/canvas-height (2007x2853 in the firmware's tree). Changing only
+  // /product/display1's display-scale from 3 -> 2 made UIKit compute
+  // 2007/2 x 2853/2 = 1003.5x1426.5pt (an iPad layout). Match canvas-width and
+  // canvas-height to panel_width(1)/panel_height(1) so 2x keeps the 3x layout
+  // (1338/2 x 1902/2 = 669x951pt) with 56% fewer pixels.
+  if (panel_width(1) && panel_height(1)) {
+    const uint32_t pw = panel_width(1);
+    const uint32_t ph = panel_height(1);
+    auto rewrite_cell = [](Node& node, const char* key, uint32_t want,
+                             uint32_t* was_out, const char** order_out) -> bool {
+      const Value* v = node.props.get(key);
+      if (!v || v->t != Value::kData || v->s.size() != 4) return false;
+      const unsigned char* b = reinterpret_cast<const unsigned char*>(v->s.data());
+      const uint32_t le = b[0] | (b[1] << 8) | (b[2] << 16) | (b[3] << 24);
+      const uint32_t be = (b[0] << 24) | (b[1] << 16) | (b[2] << 8) | b[3];
+      std::string out(4, '\0');
+      if (le > 0 && le <= 16384) {
+        if (was_out) *was_out = le;
+        if (order_out) *order_out = "little-endian";
+        if (le == want) return false;
+        out[0] = static_cast<char>(want & 0xff);
+        out[1] = static_cast<char>((want >> 8) & 0xff);
+        out[2] = static_cast<char>((want >> 16) & 0xff);
+        out[3] = static_cast<char>((want >> 24) & 0xff);
+      } else if (be > 0 && be <= 16384) {
+        if (was_out) *was_out = be;
+        if (order_out) *order_out = "big-endian";
+        if (be == want) return false;
+        out[0] = static_cast<char>((want >> 24) & 0xff);
+        out[1] = static_cast<char>((want >> 16) & 0xff);
+        out[2] = static_cast<char>((want >> 8) & 0xff);
+        out[3] = static_cast<char>(want & 0xff);
+      } else {
+        return false;
       }
+      Value next;
+      next.t = Value::kData;
+      next.s = std::move(out);
+      set_prop(node.props, key, std::move(next));
+      return true;
+    };
+    for (auto& n : g_nodes) {
+      if (n.name != "dispsec" || n.cls != "IOService") continue;
+      uint32_t old_w = 0, old_h = 0;
+      const char* order = "unknown";
+      const bool rw = rewrite_cell(n, "canvas-width", pw, &old_w, &order);
+      const bool rh = rewrite_cell(n, "canvas-height", ph, &old_h, &order);
+      if (rw || rh)
+        logf("ikernel: Duo dispsec canvas: %ux%u -> %ux%u (%s cells)",
+             old_w, old_h, pw, ph, order);
+      else
+        logf("ikernel: Duo dispsec canvas: unchanged (%ux%u, panel %ux%u)",
+             old_w, old_h, pw, ph);
     }
-    logf("ikernel: Duo dispsec: class %s props: %s", n.cls.c_str(), props.c_str());
   }
   // MobileGestalt's DeviceSupportsDynamicIsland is /product's island-notch-location being
   // nonzero. A firmware made for an island iPhone says so itself, and keeps its island whatever
