@@ -84,5 +84,23 @@ public final class DuoTurnsTest {
         if (DuoTurns.pictureTurns(0, true, mixFold4) != 3) throw new AssertionError("MIX Fold 4 book");
         // Turned a quarter from that (rotation 1): the device on its side, the picture upright.
         if (DuoTurns.pictureTurns(1, true, mixFold4) != 0) throw new AssertionError("MIX Fold 4 turned");
+
+        // A swipe in from the view's right edge is a swipe in from the panel's own side
+        // only where the picture is unturned or turned halfway: unturned it is the panel's
+        // right edge, turned halfway its left. Turned a quarter either way the view's right
+        // edge is the panel's bottom (one quarter turn) or top (three), and the swipe runs
+        // along the panel instead of in from its side, so it is no panel side swipe.
+        if (!DuoTurns.rightEdgeIsPanelSide(0)) throw new AssertionError("unturned: right edge is the panel's right");
+        if (DuoTurns.rightEdgeIsPanelSide(1)) throw new AssertionError("one quarter turn: right edge is the panel's bottom");
+        if (!DuoTurns.rightEdgeIsPanelSide(2)) throw new AssertionError("half turn: right edge is the panel's left");
+        if (DuoTurns.rightEdgeIsPanelSide(3)) throw new AssertionError("three quarter turns: right edge is the panel's top");
+        // The Duo's inner panel unfolded, held like a book (pictureTurns 3 on the Pixel
+        // Fold): its right-edge swipe is a top-edge swipe of the panel's, so it is Home.
+        if (DuoTurns.rightEdgeIsPanelSide(DuoTurns.pictureTurns(1, true, pixelFold)))
+            throw new AssertionError("Pixel Fold inner panel: right edge is not a panel side");
+        // The outer panel folded (pictureTurns is the screen's own, 0 upright): the
+        // right-edge swipe is the panel's right edge, so it forwards to iOS.
+        if (!DuoTurns.rightEdgeIsPanelSide(DuoTurns.pictureTurns(0, false, pixelFold)))
+            throw new AssertionError("Pixel Fold outer panel: right edge is the panel's right");
     }
 }

@@ -759,6 +759,16 @@ final class PanelView extends SurfaceView implements SurfaceHolder.Callback, Pan
     }
 
     /**
+     * Whether a swipe in from this view's right edge is a swipe in from the panel's own left
+     * or right edge (DuoTurns.rightEdgeIsPanelSide): the picture's quarter turns decide.
+     * Turned a quarter — a Duo's inner panel unfolded, a phone on its side — the view's
+     * right edge is the panel's top or bottom, so the swipe is no panel side swipe.
+     */
+    boolean rightEdgeIsPanelSide() {
+        synchronized (lock) { return DuoTurns.rightEdgeIsPanelSide(quarterTurns); }
+    }
+
+    /**
      * Excludes 200 dp (Android's per-edge cap) along the left edge — and along the right edge
      * where the user turned right-edge-to-Home off — from Android system Back gestures while iOS is
      * showing, and clears exclusions while iOS is unavailable so Android Back still exits the task
@@ -799,7 +809,7 @@ final class PanelView extends SurfaceView implements SurfaceHolder.Callback, Pan
         int rightW = Math.min(width / 2, Math.max(minW, sysRight));
         int exclH = Math.min(height, (int) (GESTURE_EXCLUSION_HEIGHT_DP * density));
         if (leftW <= 0 || exclH <= 0) return;
-        boolean excludeRight = MainActivity.rightEdgeForwardsToIos(getContext());
+        boolean excludeRight = MainActivity.rightEdgeForwardsToIos(getContext(), this);
         if (!force && exclusionActive && width == exclusionWidth && height == exclusionHeight
                 && leftW == exclusionLeftW && rightW == exclusionRightW
                 && excludeRight == exclusionRightEdge && density == exclusionDensity) return;

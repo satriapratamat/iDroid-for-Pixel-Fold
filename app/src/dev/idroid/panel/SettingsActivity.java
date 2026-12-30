@@ -2228,28 +2228,6 @@ public final class SettingsActivity extends Activity {
                     getString(R.string.phone_display_fill_detail),
                     prefs.getBoolean(PhoneDisplay.DISPLAY_FILL, false),
                     (button, checked) -> prefs.edit().putBoolean(PhoneDisplay.DISPLAY_FILL, checked).apply());
-            android.content.SharedPreferences panelPrefs = getSharedPreferences("panel", MODE_PRIVATE);
-            String islandLabel = getString(R.string.settings_dynamic_island);
-            String[] islands = {getString(R.string.settings_dynamic_island_off),
-                    getString(R.string.settings_dynamic_island_activities),
-                    getString(R.string.settings_dynamic_island_always)};
-            String[] islandModes = {"off", "activities", "always"};
-            int islandNow = Math.max(0, java.util.Arrays.asList(islandModes)
-                    .indexOf(panelPrefs.getString(Kernel.DYNAMIC_ISLAND, "off")));
-            LinearLayout islandGroup = group(null);
-            row(islandGroup, islandLabel, islands[islandNow], v -> {
-                ui.choose(islandLabel, islands, islandNow, which -> {
-                    if (which == islandNow) return;
-                    panelPrefs.edit().putString(Kernel.DYNAMIC_ISLAND, islandModes[which]).apply();
-                    render();
-                });
-            });
-            ui.footer(islandGroup, getString(R.string.settings_dynamic_island_detail));
-            ui.switchRow(group(null), getString(R.string.settings_lock_screen),
-                    getString(R.string.settings_lock_screen_detail),
-                    panelPrefs.getBoolean(LockScreen.LOCK_PREF, false),
-                    (button, checked) -> panelPrefs.edit()
-                            .putBoolean(LockScreen.LOCK_PREF, checked).apply());
         }
         if (current == Device.DUO) {
             // The Duo's Rendering quality, 1:1 with the iPhone 14's (PhoneDisplay):
@@ -2272,6 +2250,34 @@ public final class SettingsActivity extends Activity {
                         render();
                     });
             ui.footer(screen, getString(R.string.display_next_boot));
+        }
+        if (current.iphone()) {
+            // The Dynamic Island and the Lock Screen are the iPhone's, 14 and Duo alike:
+            // the Duo's island is native (kernel/iokit.cpp has_dynamic_island, from the
+            // firmware's own island-notch-location), and the Lock Screen only presses the
+            // guest side button (PanelView), which is any panel's.
+            android.content.SharedPreferences panelPrefs = getSharedPreferences("panel", MODE_PRIVATE);
+            String islandLabel = getString(R.string.settings_dynamic_island);
+            String[] islands = {getString(R.string.settings_dynamic_island_off),
+                    getString(R.string.settings_dynamic_island_activities),
+                    getString(R.string.settings_dynamic_island_always)};
+            String[] islandModes = {"off", "activities", "always"};
+            int islandNow = Math.max(0, java.util.Arrays.asList(islandModes)
+                    .indexOf(panelPrefs.getString(Kernel.DYNAMIC_ISLAND, "off")));
+            LinearLayout islandGroup = group(null);
+            row(islandGroup, islandLabel, islands[islandNow], v -> {
+                ui.choose(islandLabel, islands, islandNow, which -> {
+                    if (which == islandNow) return;
+                    panelPrefs.edit().putString(Kernel.DYNAMIC_ISLAND, islandModes[which]).apply();
+                    render();
+                });
+            });
+            ui.footer(islandGroup, getString(R.string.settings_dynamic_island_detail));
+            ui.switchRow(group(null), getString(R.string.settings_lock_screen),
+                    getString(R.string.settings_lock_screen_detail),
+                    panelPrefs.getBoolean(LockScreen.LOCK_PREF, false),
+                    (button, checked) -> panelPrefs.edit()
+                            .putBoolean(LockScreen.LOCK_PREF, checked).apply());
         }
         g = group(getString(R.string.panel_brightness));
         android.widget.SeekBar brightness = new android.widget.SeekBar(this);

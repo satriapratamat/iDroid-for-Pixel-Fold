@@ -488,7 +488,7 @@ public class MainActivity extends Activity {
         vision = device == Device.VISION;
         watch = device == Device.WATCH;
         mac = device == Device.MAC;
-        phone = device == Device.PHONE;
+        phone = device.iphone();  // the Lock Screen's gate: an iPhone guest, 14 or Duo
         lastDensityDpi = getResources().getConfiguration().densityDpi;
         if (mac) {
             syncGuestDisplay();
@@ -722,7 +722,7 @@ public class MainActivity extends Activity {
         }
         int edge = panel.takenEdge();
         if (edge == PanelView.EDGE_RIGHT) {
-            if (rightEdgeForwardsToIos(this)) {
+            if (rightEdgeForwardsToIos(this, panel)) {
                 if (panel.backStart(panel.getWidth(), panel.getHeight() / 2f, true)) panel.backEnd(true);
             } else {
                 backWithoutGesture();
@@ -779,7 +779,7 @@ public class MainActivity extends Activity {
                         int swipeEdge = e.getSwipeEdge();
                         boolean left = swipeEdge == BackEvent.EDGE_LEFT;
                         boolean right = swipeEdge == BackEvent.EDGE_RIGHT;
-                        boolean rightForIos = right && rightEdgeForwardsToIos(MainActivity.this);
+                        boolean rightForIos = right && rightEdgeForwardsToIos(MainActivity.this, panel);
                         boolean rightForHome = right && !rightForIos && Device.current(MainActivity.this).ios();
                         fromEdge = !mac && !vision && (left || rightForIos || rightForHome);
                         homeGesture = !mac && rightForHome;
@@ -999,10 +999,18 @@ public class MainActivity extends Activity {
      * iOS's own. Home is the default because Android can take the swipe up from the bottom, and
      * with gesture navigation there is no back button: this may be the only way Home left.
      * iPad, Watch, and Mac guests preserve their existing right-edge Back behavior.
+     * The swipe must also be a swipe in from the panel's own left or right edge: on a turned
+     * picture (a Duo's inner panel unfolded, a phone on its side) the view's right edge is
+     * the panel's top or bottom, and the swipe's motion in panel space runs along the panel
+     * instead of in from its side, so it cannot be iOS back at all — it stays Home, and the
+     * edge is not excluded either (PanelView). Deriving the flag from the Android swipe edge
+     * alone would drop the finger on the panel's bottom or top edge (PanelView.sendBackTouch)
+     * and end the gesture there instead of going back.
      */
-    static boolean rightEdgeForwardsToIos(android.content.Context c) {
-        return Device.current(c) == Device.PHONE
-                && !c.getSharedPreferences("panel", MODE_PRIVATE).getBoolean(RIGHT_EDGE_HOME, true);
+    static boolean rightEdgeForwardsToIos(android.content.Context c, PanelView panel) {
+        return Device.current(c).iphone()
+                && !c.getSharedPreferences("panel", MODE_PRIVATE).getBoolean(RIGHT_EDGE_HOME, true)
+                && panel != null && panel.rightEdgeIsPanelSide();
     }
 
     private boolean wantsScreenPin() {
