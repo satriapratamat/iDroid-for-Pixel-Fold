@@ -1751,13 +1751,33 @@ void load() {
   // follows /chosen through MobileGestalt's main screen.
   if (identity::display_scale() != 3) {
     const unsigned scale = identity::display_scale();
+    // Diagnostic: say in the boot log whether the patch found the node and rewrote it,
+    // or what it found instead. The registry on the phone is built from the firmware's
+    // own tree, and only the log can say whether /product/display1 is really there.
+    bool found_product = false, found_display1 = false;
+    std::string product_children, outcome = "no product node in the registry";
     for (auto& n : g_nodes) {
       if (n.name != "product") continue;
+      found_product = true;
       for (int ci : n.children) {
         Node& child = g_nodes[ci];
+        if (!product_children.empty()) product_children += ",";
+        product_children += child.name;
         if (child.name != "display1") continue;
+        found_display1 = true;
         const Value* v = child.props.get("scale");
-        if (!v || v->t != Value::kData || v->s.size() != 4) continue;
+        if (!v) {
+          outcome = "display1 has no scale property";
+          continue;
+        }
+        if (v->t != Value::kData) {
+          outcome = "display1 scale is not data";
+          continue;
+        }
+        if (v->s.size() != 4) {
+          outcome = "display1 scale is " + std::to_string(v->s.size()) + " bytes, not 4";
+          continue;
+        }
         // A device-tree cell, read in the order the tree wrote it: rewrite the value
         // in that same order, so the guest reads the boot's scale either way.
         std::string bytes = v->s;
@@ -1765,9 +1785,15 @@ void load() {
         const unsigned char b3 = static_cast<unsigned char>(bytes[3]);
         if (b0 == 0 && b3 >= 1 && b3 <= 4) {
           bytes[3] = static_cast<char>(scale);  // big-endian cell
+          outcome = "/product/display1 scale " + std::to_string(b3) + " -> " +
+                    std::to_string(scale) + " (big-endian cell)";
         } else if (b3 == 0 && b0 >= 1 && b0 <= 4) {
           bytes[0] = static_cast<char>(scale);  // little-endian cell
+          outcome = "/product/display1 scale " + std::to_string(b0) + " -> " +
+                    std::to_string(scale) + " (little-endian cell)";
         } else {
+          outcome = "display1 scale cell is not a scale value (first byte " +
+                    std::to_string(b0) + ", last byte " + std::to_string(b3) + ")";
           continue;  // not a scale the tree wrote: leave it alone
         }
         Value next;
@@ -1776,6 +1802,10 @@ void load() {
         set_prop(child.props, "scale", std::move(next));
       }
     }
+    if (found_product && !found_display1)
+      outcome = "product has no display1 child (children: " +
+                (product_children.empty() ? std::string("none") : product_children) + ")";
+    logf("ikernel: Duo display1 scale: %s", outcome.c_str());
   }
   // MobileGestalt's DeviceSupportsDynamicIsland is /product's island-notch-location being
   // nonzero. A firmware made for an island iPhone says so itself, and keeps its island whatever
