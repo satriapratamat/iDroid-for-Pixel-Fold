@@ -83,6 +83,9 @@ namespace { bool dns_publisher_alive(); }
 
 // Android publishes LinkProperties independently of the socket's route.
 // During a handover, never take another source's gateway or transport.
+// A record the panel marks blocked (bit 7, guest mobile data off on cellular)
+// leaves the guest without a route: return no address, marked blocked, so
+// NECP reports the network down and the DNS list stays empty.
 NetworkRoute network_route() {
   NetworkRoute route{net_ipv4_source()};
   if (!route.addr || !dns_publisher_alive()) return route;
@@ -97,6 +100,10 @@ NetworkRoute network_route() {
       route.gateway = entry[2];
       route.flags = ntohl(entry[3]);
       route.published = true;
+      if (route.flags & 0x80) {
+        route.addr = 0;
+        route.blocked = true;
+      }
       break;
     }
     fclose(f);
@@ -5050,7 +5057,10 @@ bool network_v4_matches_source() {
   bool matched = false;
   while (fread(rec, sizeof rec, 1, f) == 1) {
     saw_any = true;
-    if (rec[0] == src) {
+    // A blocked record (panel's guest-mobile-data switch off) must not match:
+    // the guest gets no DNS on a gated network, and the record still counts
+    // as seen, so the empty-file CLAT exception cannot leak resolvers either.
+    if (rec[0] == src && (ntohl(rec[3]) & 0x80) == 0) {
       matched = true;
       break;
     }
@@ -5169,7 +5179,10 @@ void refresh_route() {
     g_route_last_up = now;
     g_route_last = route;
   } else if (g_route_seen_up) {
-    const bool recent = now >= g_route_last_up && now - g_route_last_up < kRouteGraceTicks;
+    // A deliberately blocked route is not a transient loss: it drops at once,
+    // with no 15-second grace, so the guest loses the network promptly when
+    // the panel gates it.
+    const bool recent = !route.blocked && now >= g_route_last_up && now - g_route_last_up < kRouteGraceTicks;
     ILOG(kMissing, "necp: no IPv4 route%s", recent ? ", seen recently: still up" : "");
     if (recent) route = g_route_last;
     else {

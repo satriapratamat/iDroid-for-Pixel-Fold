@@ -922,6 +922,7 @@ public final class SettingsActivity extends Activity {
         else if (titleRes == R.string.clip_title) summaryRes = R.string.clip_detail;
         else if (titleRes == R.string.net_check) summaryRes = R.string.net_check_detail;
         else if (titleRes == R.string.settings_camera) summaryRes = R.string.settings_camera_detail;
+        else if (titleRes == R.string.guest_mobile_data) summaryRes = R.string.guest_mobile_data_detail;
         else if (titleRes == R.string.camera_wide) summaryRes = R.string.camera_wide_detail;
         else if (titleRes == R.string.settings_beta) summaryRes = R.string.settings_beta_detail;
         else if (titleRes == R.string.settings_performance) summaryRes = R.string.settings_performance_detail;
@@ -1370,6 +1371,9 @@ public final class SettingsActivity extends Activity {
                         "cellular signal sim carrier phone permission 蜂窝 信号 双卡 运营商 电话 权限", Page.HARDWARE,
                         R.drawable.ic_ui_home_hardware, blue);
             }
+            indexSetting(R.string.guest_mobile_data,
+                    "mobile data cellular guest network sim internet 移动 蜂窝 数据 流量", Page.HARDWARE,
+                    R.drawable.ic_ui_home_hardware, blue);
             if (Build.VERSION.SDK_INT >= 37) {
                 indexSetting(R.string.net_lan,
                         "local network permission lan 局域网 本地网络 权限", Page.HARDWARE,
@@ -2584,6 +2588,15 @@ public final class SettingsActivity extends Activity {
                         button.post(this::render);
                     });
         }
+        // Guest mobile data is a separate, host-side gate on the guest's traffic:
+        // it must not be confused with the display-only Mobile signal row above.
+        ui.switchRow(g, Device.current(this).words(getString(R.string.guest_mobile_data)).toString(),
+                Device.current(this).words(getString(R.string.guest_mobile_data_detail)).toString(),
+                NetworkLink.guestCellularAllowed(this),
+                (button, checked) -> {
+                    NetworkLink.setGuestCellularAllowed(this, checked);
+                    button.post(this::render);
+                });
         if (Build.VERSION.SDK_INT >= 37) {
             lanDetail = row(g, getString(R.string.net_lan), getString(lanSummary()), v -> manageLan());
         }

@@ -796,8 +796,12 @@ Darwin interface ioctls, routing sysctls and IOKit expose an Ethernet interface 
 at the same index (4) as NECP. `kernel/bsd_if.cpp` selects the source address with a
 UDP connect which sends no traffic. The panel writes the default network's IPv4
 addresses, masks, gateways and default route presence to `network-v4` beside the root.
-If the active source is absent (for example on a stacked 464XLAT link), the kernel
-queries Linux for that address and its route. A directly connected default route
+Bit 7 of a record's flags (0x80) is the panel's guest block: set on a cellular record
+while the "guest may use mobile data" switch is off, so the kernel reports no route
+and serves no DNS on that network, and the guest is offline until the switch is
+turned back on or the host returns to Wi-Fi. If the active source is absent (for
+example on a stacked 464XLAT link), the kernel queries Linux for that address and
+its route. A directly connected default route
 identifies the link itself and has no IPv4 gateway.
 
 In a shared log archive, `device.txt` reports the saved IPv4 default route as

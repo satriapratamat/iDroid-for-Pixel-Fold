@@ -16,8 +16,25 @@ PANEL = Path(__file__).resolve().parents[2] / "app/src/dev/idroid/panel"
 # the whole production NetworkLink; invoke its publisher without a network service.
 STUBS = {
     "android.content.Context": """
+        public static final int MODE_PRIVATE = 0;
         public Context getApplicationContext() { return this; }
         public <T> T getSystemService(Class<T> type) { return null; }
+        public android.content.SharedPreferences getSharedPreferences(String name, int mode) {
+            return new android.content.SharedPreferences();
+        }
+    """,
+    "android.content.SharedPreferences": """
+        public static java.util.Map<String,Boolean> values = new java.util.HashMap<>();
+        public boolean getBoolean(String key, boolean def) {
+            Boolean v = values.get(key);
+            return v != null ? v.booleanValue() : def;
+        }
+        public Editor edit() { return new Editor(); }
+        public static class Editor {
+            public Editor putBoolean(String key, boolean value) { values.put(key, value); return this; }
+            public boolean commit() { return true; }
+            public void apply() {}
+        }
     """,
     "android.net.Network": "",
     "android.net.NetworkCapabilities": """

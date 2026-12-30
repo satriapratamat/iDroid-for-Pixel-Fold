@@ -1594,6 +1594,13 @@ static void necp_monitor() {
   check("known cellular separates Wi-Fi control from the data medium",
         change(mobile, true) && trap::network_route().media(true) == 0x20);
   check("Wi-Fi restores its data medium", change(wifi, true) && trap::network_route().media(true) == 0x80);
+  // A record the panel marks blocked (guest mobile data off on cellular)
+  // takes the route down at once, with no 15-second grace, and the same
+  // link published unblocked brings it back.
+  check("NECP blocked cellular drops the route at once",
+        change(mobile | 0x80, false) && trap::network_route().blocked &&
+        !trap::network_route().routed());
+  check("NECP unblocked cellular restores the route", change(mobile, true));
   check("route returns to the legacy snapshot", change(1, true));
   int alias = dup(first);
   if (alias >= 0) trap::necp_duplicated(first, alias);
@@ -3252,6 +3259,18 @@ int main() {
     check("dns4 filters IPv6/loopback and deduplicates IPv4",
           dr.err == 0 && *P<uint64_t>(kLen) == 8 &&
           *P<uint32_t>(kData) == want1.s_addr && *P<uint32_t>(kData + 4) == want2.s_addr);
+
+    // A record the panel marks blocked (guest mobile data off) serves no
+    // resolvers, even though the publisher is live and the source matches.
+    if (FILE* f = fopen(v4_file.c_str(), "wb")) {
+      uint32_t rec[4] = {active_src, htonl(0xffffff00u), htonl(0x0a0000feu), htonl(0x076du | 0x80u)};
+      fwrite(rec, sizeof rec, 1, f);
+      fclose(f);
+    }
+    *P<uint64_t>(kLen) = 16;
+    dr = trap::dns4(args);
+    check("dns4 serves no resolvers when the matching record is blocked",
+          dr.err == 0 && *P<uint64_t>(kLen) == 0);
 
     // Handover before NetworkLink runs: active source switched to a new IPv4 not in
     // network-v4, so the previous network's DNS must not be served.

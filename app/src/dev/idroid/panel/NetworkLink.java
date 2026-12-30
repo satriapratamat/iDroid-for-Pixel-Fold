@@ -40,6 +40,7 @@ import java.util.List;
  */
 final class NetworkLink extends ConnectivityManager.NetworkCallback {
     private static NetworkLink current;
+    private static Context appContext;  // the application context, for the guest-mobile-data pref
     private final ConnectivityManager cm;
     private final File file;
     private final File lockFile;
@@ -123,6 +124,7 @@ final class NetworkLink extends ConnectivityManager.NetworkCallback {
     }
 
     static synchronized void start(Context context, File home) {
+        appContext = context.getApplicationContext();
         ConnectivityManager cm = context.getApplicationContext().getSystemService(ConnectivityManager.class);
         if (cm == null || (current != null && current.file.getParentFile().equals(home))) return;
         try {
@@ -156,6 +158,40 @@ final class NetworkLink extends ConnectivityManager.NetworkCallback {
             current = null;
             Log.w("iDroid", "Default network unavailable", e);
         }
+    }
+
+    // Whether the guest may use the host's mobile data. Default on: today's
+    // behaviour. A separate setting from CellularLink's display-only "Mobile
+    // signal" switch, with its own key; turning this off gates the guest's
+    // traffic on cellular, never the host's own apps or downloads.
+    private static final String GUEST_MOBILE_DATA_KEY = "guest-mobile-data";
+
+    // Bit 7 of a network-v4 record's flags: the guest has no route and no DNS
+    // on this network. Shared with the kernel's NetworkRoute (network_route.h);
+    // keep the value in step. Bit 8 in flags() is the cellular transport.
+    static final int FLAG_BLOCKED = 0x80;
+
+    static boolean guestCellularAllowed(Context c) {
+        return c.getSharedPreferences("panel", Context.MODE_PRIVATE).getBoolean(GUEST_MOBILE_DATA_KEY, true);
+    }
+
+    /** Changes the setting and republishes the routes at once, so the guest gains or loses the network within seconds, without a restart. */
+    static void setGuestCellularAllowed(Context c, boolean allowed) {
+        c.getSharedPreferences("panel", Context.MODE_PRIVATE).edit().putBoolean(GUEST_MOBILE_DATA_KEY, allowed).apply();
+        refresh();
+    }
+
+    /** Republishes the current networks, re-applying the guest-mobile-data gate. */
+    static synchronized void refresh() {
+        if (current != null) current.refreshAll();
+    }
+
+    // A cellular link's record is blocked while the switch is off; every other
+    // transport passes unchanged. A full-tunnel VPN masks the underlying
+    // cellular transport (its record carries no transport bits), so guest
+    // traffic over a VPN on cellular is not blocked by this switch.
+    static int gateFlags(int flags, boolean allowed) {
+        return !allowed && (flags & 8) != 0 ? flags | FLAG_BLOCKED : flags;
     }
 
     @Override public void onAvailable(Network network) {
@@ -356,7 +392,8 @@ final class NetworkLink extends ConnectivityManager.NetworkCallback {
                         out.write(addrBytes);
                         out.writeInt(mask);
                         out.write(gateway);
-                        out.writeInt(snapshot.flags | (hasDefault ? 1 : 0));
+                        out.writeInt(gateFlags(snapshot.flags | (hasDefault ? 1 : 0),
+                                appContext == null || guestCellularAllowed(appContext)));
                     }
                 }
             }

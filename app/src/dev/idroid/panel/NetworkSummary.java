@@ -25,6 +25,9 @@ final class NetworkSummary {
                 // Transport bits require the known-transport marker. Only bit
                 // zero describes the route, including in legacy 0/1 records.
                 if ((flags & (2 | 8 | 16)) != 0 && (flags & 4) == 0) return "invalid record";
+                // Bit 7 is the panel's guest block (guest mobile data off): the
+                // guest has no route on this network, whatever bit zero says.
+                if ((flags & 0x80) != 0) return "blocked";
                 if ((flags & 1) == 0) return gateway == 0 ? "none" : "invalid record";
                 return gateway == 0 ? "direct" : "via gateway";
             }

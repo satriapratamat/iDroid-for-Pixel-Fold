@@ -5,11 +5,19 @@
 namespace idroid::trap {
 // NetworkLink writes one network-v4 record per IPv4 address. The low bit is
 // the original default-route flag. Bits 1..4 and the high 24 bits (ifindex)
-// follow tiann/iDroid #1685. Only a matching record can describe this path.
+// follow tiann/iDroid #1685. Bit 7 (0x80) is the panel's guest block: set on
+// a cellular record while the "guest may use mobile data" switch is off, so
+// the guest gets no route and no DNS on that network. Only a matching record
+// can describe this path.
 struct NetworkRoute {
   uint32_t addr = 0, mask = 0, gateway = 0;  // network byte order
   uint32_t flags = 0;  // host byte order
   bool published = false;
+  // The matched record forbids guest traffic on this network (panel's
+  // guest-mobile-data switch off while the host is on cellular). A blocked
+  // route is down at once: it never takes the 15-second grace for a
+  // transient loss.
+  bool blocked = false;
   bool operator==(const NetworkRoute&) const = default;
 
   // NECP follows the effective UDP route, not full IPv4 prefix coverage.

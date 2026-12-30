@@ -1,0 +1,5 @@
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<resources>
+    <string name="guest_mobile_data">Mobile data for iPhone</string>
+    <string name="guest_mobile_data_detail">Allow iPhone to use mobile data. When off, iPhone has no network while this phone is on mobile data; Wi-Fi still works. Takes effect within seconds.</string>
+</resources>

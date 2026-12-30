@@ -9,9 +9,13 @@ from test_network_dns import PANEL, STUBS as DNS_STUBS
 STUBS = dict(DNS_STUBS)
 STUBS.update({
     "android.content.Context": """
+        public static final int MODE_PRIVATE = 0;
         public android.net.ConnectivityManager cm = new android.net.ConnectivityManager();
         public Context getApplicationContext() { return this; }
         public <T> T getSystemService(Class<T> type) { return type.cast(cm); }
+        public android.content.SharedPreferences getSharedPreferences(String name, int mode) {
+            return new android.content.SharedPreferences();
+        }
     """,
     "android.net.NetworkCapabilities": """
         public static final int TRANSPORT_WIFI=1, TRANSPORT_CELLULAR=0, TRANSPORT_ETHERNET=3, TRANSPORT_VPN=4;
@@ -278,6 +282,19 @@ public class TransportReplay {
         expect(0x0d65, 0x0727);
         cm.vpn.onLost(sideVpn);
         expectLink(0x0727, "192.0.2.1", "192.0.2.53");
+        // Guest mobile data off: a cellular link publishes the blocked bit
+        // (0x80) on its record, Wi-Fi is untouched, and turning it back on
+        // restores the clean cellular record.
+        android.content.SharedPreferences.values.put("guest-mobile-data", Boolean.FALSE);
+        cm.primary.onCapabilitiesChanged(a,cell); expect(0x07ed);
+        cm.primary.onCapabilitiesChanged(a,wifi); expect(0x0727);
+        android.content.SharedPreferences.values.put("guest-mobile-data", Boolean.TRUE);
+        cm.primary.onCapabilitiesChanged(a,cell); expect(0x076d);
+        // The setter writes the pref and re-publishes at once, with no
+        // network event in between.
+        NetworkLink.setGuestCellularAllowed(c,false); expect(0x07ed);
+        NetworkLink.setGuestCellularAllowed(c,true); expect(0x076d);
+        if (!NetworkLink.guestCellularAllowed(c)) throw new AssertionError("switch did not turn back on");
         // If the active network disappears during callback registration, start()
         // must not seed and publish its disconnected properties.
         Path startupHome = Files.createDirectory(home.resolve("startup"));
