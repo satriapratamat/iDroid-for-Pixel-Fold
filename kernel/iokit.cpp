@@ -1748,7 +1748,10 @@ void load() {
   // to 2 while display1 still said 3, so the guest sized that display's surface
   // 669x951pt x 3 = 2007x2853 on a 1338x1902 display -- the 1.5-page overflow. Patch it
   // to the boot's scale too. The outer panel's display0 is left alone: its scale already
-  // follows /chosen through MobileGestalt's main screen.
+  // follows /chosen through MobileGestalt's main screen. On the real firmware display1
+  // carries no scale property at all (the 2x diagnostic build said so), so there is
+  // nothing to rewrite: add the property instead, in the order the tree writes its
+  // cells (the value in the first byte, as /chosen's display-scale).
   if (identity::display_scale() != 3) {
     const unsigned scale = identity::display_scale();
     // Diagnostic: say in the boot log whether the patch found the node and rewrote it,
@@ -1765,9 +1768,24 @@ void load() {
         product_children += child.name;
         if (child.name != "display1") continue;
         found_display1 = true;
+        // What the node actually carries: the name of the property the guest reads
+        // the scale from is not proven, so say what is there.
+        std::string props;
+        for (auto& [pkey, pval] : child.props.dict) {
+          if (!props.empty()) props += ",";
+          props += pkey;
+        }
         const Value* v = child.props.get("scale");
         if (!v) {
-          outcome = "display1 has no scale property";
+          // No scale property to rewrite: add one, in the order the tree writes
+          // its cells (the value in the first byte, as /chosen's display-scale).
+          Value added;
+          added.t = Value::kData;
+          added.s = std::string(1, static_cast<char>(scale)) + std::string(3, '\0');
+          set_prop(child.props, "scale", std::move(added));
+          outcome = "display1 has no scale property (props: " +
+                    (props.empty() ? std::string("none") : props) +
+                    "); added scale " + std::to_string(scale) + " (little-endian cell)";
           continue;
         }
         if (v->t != Value::kData) {

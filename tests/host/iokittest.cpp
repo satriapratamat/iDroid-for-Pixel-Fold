@@ -12,6 +12,7 @@
 #include <sys/wait.h>
 #include <unistd.h>
 
+#include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <condition_variable>
@@ -3673,6 +3674,62 @@ int main() {
     }
     int status = 0;
     expect("duo display1 scale (little-endian)",
+           child > 0 && waitpid(child, &status, 0) == child && status == 0, 1);
+    if (FILE* f = fopen(file, "wb")) {
+      fwrite(registry.data(), 1, registry.size(), f);
+      fclose(f);
+    } else {
+      return 2;
+    }
+  }
+  // The same, with no scale property at all: the real firmware's display1 carries
+  // none, so the boot's scale is added, in the order the tree writes its cells
+  // (the value in the first byte, as /chosen's display-scale).
+  {
+    Val noScale1 = display1;
+    for (auto& [key, value] : noScale1.dict)
+      if (key == "props")
+        value.dict.erase(std::remove_if(value.dict.begin(), value.dict.end(),
+                                        [](const auto& kv) { return kv.first == "scale"; }),
+                         value.dict.end());
+    Val noScaleProduct = product;
+    for (auto& [key, value] : noScaleProduct.dict)
+      if (key == "children") value = Val::arrOf({display0, noScale1});
+    std::string noScaleRegistry("\xd3\x00\x00\x00", 4);
+    encode(Val::dictOf({
+        {"name", Val("Root")},
+        {"class", Val("IORegistryEntry")},
+        {"chain", Val::arrOf({Val("IORegistryEntry"), Val("OSObject")})},
+        {"id", Val(1)},
+        {"planes", Val(3)},
+        {"props", Val::dictOf({})},
+        {"children", Val::arrOf({noScaleProduct})},
+    }), true, noScaleRegistry);
+    if (FILE* f = fopen(file, "wb")) {
+      fwrite(noScaleRegistry.data(), 1, noScaleRegistry.size(), f);
+      fclose(f);
+    } else {
+      return 2;
+    }
+    fflush(stdout);
+    pid_t child = fork();
+    if (child == 0) {
+      std::string match;
+      putCStr(match, "<dict><key>IONameMatch</key><string>display1</string></dict>");
+      const uint64_t node = ask_port(2873, mig::Kobj::kIoMain, 0, match);
+      expect("find display1 (no scale property)", node != ~0ull, 1);
+      std::string key, reply;
+      putCStr(key, "scale");
+      put32(key, 16);
+      expect("display1 scale added", ask(2812, static_cast<uint32_t>(node), key, &reply) == 0, 1);
+      expect("display1 scale follows the boot (added)",
+             reply.size() >= 8 && u32At(reply, 0) == 4 &&
+                 reply.substr(4, 4) == std::string("\x02\0\0\0", 4), 1);
+      fflush(stdout);
+      _exit(failures ? 1 : 0);
+    }
+    int status = 0;
+    expect("duo display1 scale (no scale property)",
            child > 0 && waitpid(child, &status, 0) == child && status == 0, 1);
     if (FILE* f = fopen(file, "wb")) {
       fwrite(registry.data(), 1, registry.size(), f);
