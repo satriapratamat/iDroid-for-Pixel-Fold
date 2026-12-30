@@ -594,6 +594,7 @@ public class GpuDriverTest {
             throw new AssertionError("Duo --mode at 2x: " + Gpu.duoMode(2));
         if (!"1338x1902".equals(Gpu.duoMode(0)))
             throw new AssertionError("Duo --mode by default: " + Gpu.duoMode(0));
+    }
 
     private static void checkAutoRefreshCap() {
         long ram6g = 5_719_801_856L;  // ~5.33 GiB usable RAM on a 6 GB phone
