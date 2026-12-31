@@ -41,6 +41,7 @@ for t in $TESTS; do
     echo "ok      $t"
   else
     echo "FAILED  $t"
+    printf '%s\n' "$guest_out" | tail -60
     failed=1
   fi
 done
