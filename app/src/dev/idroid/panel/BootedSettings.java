@@ -29,10 +29,18 @@ final class BootedSettings {
             now.put("scale", "" + display.getInt(PhoneDisplay.SCALE, PhoneDisplay.DEFAULT_SCALE));
             // The iPhone 14's own size stays as it is (PhoneDisplay).
             if (width != PhoneDisplay.IPHONE_14) now.put("immersive", "" + display.getBoolean(PhoneDisplay.IMMERSIVE, false));
+            now.put("fit", "" + display.getBoolean(PhoneDisplay.FIT_FOLDABLE, false));
             now.put("island", panel.getString(Kernel.DYNAMIC_ISLAND, "off"));
             now.put("lock", "" + panel.getBoolean(LockScreen.LOCK_PREF, false));
             // iOS has the microphone at once, but its camera only as the boot describes it (GuestFiles).
             now.put("camera", !panel.getBoolean(CameraLink.ENABLED, true) ? "off" : MicLink.enabled(c) ? "sound" : "silent");
+            now.put("alarms", "" + panel.getBoolean(NativeAlarms.ENABLED, false));
+        } else if (device == Device.DUO) {
+            // The Duo's rendering quality, 2x or 3x, is read at boot (Kernel, DuoDisplay.scale),
+            // as are the Dynamic Island, the Lock Screen and the watch alarms.
+            now.put("scale", "" + DuoDisplay.scale(c));
+            now.put("island", panel.getString(Kernel.DYNAMIC_ISLAND, "off"));
+            now.put("lock", "" + panel.getBoolean(LockScreen.LOCK_PREF, false));
             now.put("alarms", "" + panel.getBoolean(NativeAlarms.ENABLED, false));
         } else if (device == Device.MAC) {
             now.put("orientation", Device.MacOrientation.current(c).name());

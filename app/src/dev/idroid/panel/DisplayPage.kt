@@ -59,6 +59,7 @@ internal class DisplayPage(a: SettingsActivity) : SettingsPage(a) {
         val device = device
         add(appearance())
         if (device == Device.PHONE) phone()
+        if (device == Device.DUO) duo()
         add(brightness(device))
         if (device == Device.MAC) add(mac())
         graphics(device)
@@ -89,7 +90,10 @@ internal class DisplayPage(a: SettingsActivity) : SettingsPage(a) {
             a, prefs.getInt(PhoneDisplay.WIDTH, PhoneDisplay.DEFAULT_WIDTH),
             prefs.getInt(PhoneDisplay.SCALE, PhoneDisplay.DEFAULT_SCALE),
         )
-        val widths = listOf(PhoneDisplay.AUTO, PhoneDisplay.IPHONE_14) + PhoneDisplay.WIDTHS.toList()
+        val widths = listOf(
+            PhoneDisplay.AUTO, PhoneDisplay.IPHONE_14,
+            PhoneDisplay.PIXEL_FOLD_OUTER, PhoneDisplay.PIXEL_FOLD_INNER,
+        ) + PhoneDisplay.WIDTHS.toList()
         val scales = listOf(PhoneDisplay.AUTO, 2, 3)
         val islands = listOf("off", "activities", "always")
         val auto = option(R.string.phone_points_auto, 0, "", 0).label
@@ -102,6 +106,8 @@ internal class DisplayPage(a: SettingsActivity) : SettingsPage(a) {
                     when (now.requestedWidth) {
                         PhoneDisplay.AUTO -> "$auto · ${points(fit(now).points)}"
                         PhoneDisplay.IPHONE_14 -> "iPhone 14"
+                        PhoneDisplay.PIXEL_FOLD_OUTER, PhoneDisplay.PIXEL_FOLD_INNER ->
+                            widthText(now.requestedWidth, now)
                         else -> points(now.points)
                     },
                     { widths.map { width(it, now) } },
@@ -111,11 +117,16 @@ internal class DisplayPage(a: SettingsActivity) : SettingsPage(a) {
                 ) { prefs.edit().putInt(PhoneDisplay.WIDTH, widths[it]).apply(); a.changed() },
                 ChoiceItem(
                     text(R.string.phone_quality),
-                    if (now.quality == PhoneDisplay.AUTO) "$auto · ${now.scale}×" else "${now.scale}×",
+                    (if (now.quality == PhoneDisplay.AUTO) "$auto · ${now.scale}×" else "${now.scale}×")
+                        .let { if (now.scale == 2) "$it · ${text(R.string.phone_quality_no_clock)}" else it },
                     {
                         scales.map {
                             val at = Device.phoneDisplay(a, now.requestedWidth, it)
-                            Option(if (it == PhoneDisplay.AUTO) "$auto · ${at.scale}×" else "$it×", at.mode().replace('x', '×'))
+                            Option(
+                                if (it == PhoneDisplay.AUTO) "$auto · ${at.scale}×" else "$it×",
+                                at.mode().replace('x', '×')
+                                    + if (at.scale == 2) " · ${text(R.string.phone_quality_no_clock)}" else "",
+                            )
                         }
                     },
                     scales.indexOf(now.quality),
@@ -151,18 +162,110 @@ internal class DisplayPage(a: SettingsActivity) : SettingsPage(a) {
             "pixel perfect alignment 像素 精确 对齐",
         )
         switch(
+            R.string.phone_fit_foldable, R.string.phone_fit_foldable_detail, prefs, PhoneDisplay.FIT_FOLDABLE,
+            "pixel fold foldable cover outer inner wide aspect black bars fold unfold",
+        )
+        switch(
+            R.string.phone_display_fill, R.string.phone_display_fill_detail, prefs, PhoneDisplay.DISPLAY_FILL,
+            "fill stretch full screen black bars fold unfold",
+        )
+        switch(
             R.string.settings_lock_screen, R.string.settings_lock_screen_detail, panel, LockScreen.LOCK_PREF,
             "lock screen cover sheet passcode wake sleep side button 锁屏 锁定 密码 唤醒 鎖定畫面 密碼",
         )
+    }
+
+    /**
+     * The Duo's display: its rendering quality, 1:1 with the iPhone 14's (PhoneDisplay), and the
+     * fill. The Dynamic Island and the Lock Screen are the iPhone's, 14 and Duo alike: the Duo's
+     * island is native (kernel/iokit.cpp has_dynamic_island, from the firmware's own
+     * island-notch-location), and the Lock Screen only presses the guest side button (PanelView),
+     * which is any panel's.
+     */
+    private fun MutableList<Section>.duo() {
+        val duoPrefs = a.getSharedPreferences(DuoDisplay.PREFS, Context.MODE_PRIVATE)
+        val fillPrefs = a.getSharedPreferences(PhoneDisplay.PREFS, Context.MODE_PRIVATE)
+        val scale = DuoDisplay.scale(a)
+        val islands = listOf("off", "activities", "always")
+        add(Section(
+            header = text(R.string.phone_display),
+            items = listOf(
+                ChoiceItem(
+                    text(R.string.phone_quality), duoQualityLabel(scale),
+                    { listOf(2, 3).map { Option(duoQualityLabel(it)) } },
+                    if (scale == 3) 1 else 0,
+                    keywords = "quality render scale resolution 画质 渲染 分辨率",
+                ) { duoPrefs.edit().putInt(DuoDisplay.SCALE, if (it == 1) 3 else 2).apply(); a.changed() },
+                islands.indexOf(panel.getString(Kernel.DYNAMIC_ISLAND, "off")).coerceAtLeast(0).let { at ->
+                    val names = listOf(
+                        R.string.settings_dynamic_island_off, R.string.settings_dynamic_island_activities,
+                        R.string.settings_dynamic_island_always,
+                    ).map { text(it) }
+                    ChoiceItem(
+                        text(R.string.settings_dynamic_island), names[at], { names.map { Option(it) } }, at,
+                        keywords = "dynamic island notch cutout live activity 灵动岛 刘海 遮挡 实时活动",
+                    ) { panel.edit().putString(Kernel.DYNAMIC_ISLAND, islands[it]).apply(); a.changed() }
+                },
+            ),
+        ))
+        add(Section(
+            footer = text(R.string.duo_display_fill_detail),
+            items = listOf(SwitchItem(text(R.string.duo_display_fill),
+                fillPrefs.getBoolean(PhoneDisplay.DISPLAY_FILL, false),
+                "fill screen no black bars crop left dock status bar 填满 屏幕 裁剪") {
+                fillPrefs.edit().putBoolean(PhoneDisplay.DISPLAY_FILL, it).apply()
+                a.changed()
+            }),
+        ))
+        add(Section(
+            footer = text(R.string.settings_lock_screen_detail),
+            items = listOf(SwitchItem(text(R.string.settings_lock_screen),
+                panel.getBoolean(LockScreen.LOCK_PREF, false),
+                "lock screen cover sheet passcode wake sleep side button 锁屏 锁定 密码 唤醒 鎖定畫面 密碼") {
+                panel.edit().putBoolean(LockScreen.LOCK_PREF, it).apply()
+                a.changed()
+            }),
+        ))
+    }
+
+    /**
+     * The Duo's backing scale and its pixels, outer / inner: 2× by default (932 x 1356 /
+     * 1338 x 1902), 3× where chosen (1398 x 2034 / 2007 x 2853), the same points either way.
+     * The no-clock warning is the iPhone's, carried over until hardware proves the Duo's
+     * clock at 2×: the Duo's status-bar provider is chosen by the screen's size in points
+     * (StatusBar.m duoProvider), which does not change with the scale, so the round-battery
+     * bar should still be given where SpringBoard's own choice answers Nil — but
+     * SpringBoard's own choice at 2×, where its inner provider is named for the 3× pixel
+     * width (Split2007), is not verifiable from this code, so the warning stays.
+     */
+    private fun duoQualityLabel(scale: Int): String {
+        val outer = DuoDisplay.atScale(DuoDisplay.OUTER, scale)
+        val inner = DuoDisplay.atScale(DuoDisplay.INNER, scale)
+        val label = "$scale× · ${outer[0]}x${outer[1]} / ${inner[0]}x${inner[1]}"
+        return if (scale == 2) "$label · ${text(R.string.phone_quality_no_clock)}" else label
     }
 
     /** What Auto makes of this screen: on the CPU at 2x, whatever the quality above says (Kernel.boot). */
     private fun fit(now: PhoneDisplay): PhoneDisplay =
         Device.phoneDisplay(a, PhoneDisplay.AUTO, if (Gpu.cpuChosen(a)) 2 else now.scale)
 
+    /** A width of the interface size's menu, label and detail as one line. */
+    private fun widthText(requested: Int, now: PhoneDisplay): String {
+        val at = width(requested, now)
+        return if (at.detail == null) at.label else "${at.label} · ${at.detail}"
+    }
+
     /** A width of the interface size's menu. */
     private fun width(requested: Int, now: PhoneDisplay): Option {
         if (requested == PhoneDisplay.IPHONE_14) return option(R.string.phone_points_iphone14)
+        if (requested == PhoneDisplay.PIXEL_FOLD_OUTER || requested == PhoneDisplay.PIXEL_FOLD_INNER) {
+            val preset = Device.phoneDisplay(a, requested, now.quality)
+            return option(
+                if (requested == PhoneDisplay.PIXEL_FOLD_OUTER) R.string.phone_points_pixel_fold_outer
+                else R.string.phone_points_pixel_fold_inner,
+                preset.mode(), preset.scale,
+            )
+        }
         if (requested != PhoneDisplay.AUTO) {
             val native = Device.phoneDisplay(a, requested, 3).nativeFit()
             return Option(
@@ -191,14 +294,14 @@ internal class DisplayPage(a: SettingsActivity) : SettingsPage(a) {
 
     private fun brightness(device: Device) = Section(
         header = text(R.string.panel_brightness),
-        footer = text(R.string.panel_guest_detail).takeIf { device == Device.PHONE },
+        footer = text(R.string.panel_guest_detail).takeIf { device.iphone() },
         items = buildList {
             add(SwitchItem(text(R.string.panel_brightness_follow), WindowBrightness.follows(a), "auto screen 自动亮度 屏幕") {
                 WindowBrightness.follow(a, it)
                 a.changed()
             })
             add(CustomItem(text(R.string.panel_brightness), "brightness screen 亮度 屏幕") { Brightness() })
-            if (device == Device.PHONE)
+            if (device.iphone())
                 add(switch(R.string.panel_guest, WindowBrightness.GUEST, keywords = "guest brightness dim 调光") {
                     MainActivity.refreshBrightnessFromPrefs()
                 })
