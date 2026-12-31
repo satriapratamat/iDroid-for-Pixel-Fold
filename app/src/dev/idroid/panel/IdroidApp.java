@@ -5,6 +5,7 @@ package dev.idroid.panel;
 import android.app.Application;
 import android.content.Context;
 import android.content.res.Resources;
+import android.os.Build;
 
 /**
  * Gives the application context the language chosen in Settings (AppLanguage) and starts the
