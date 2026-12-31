@@ -544,6 +544,11 @@ int resolve(const char* guest, bool follow_last, char* host_out, char* guest_out
                       nullptr, nullptr);
 }
 
+// resolve_real(): without a chroot this is resolve() — see path.h.
+int resolve_real(const char* real, bool follow_last, char* host_out, char* guest_out) {
+  return resolve(real, follow_last, host_out, guest_out);
+}
+
 int resolve_stat(const char* guest, bool follow_last, char* host_out, struct stat* st_out,
                  bool* have_st, const char* base, char* guest_out) {
   return resolve_impl(guest, follow_last, host_out, guest_out, base, false, st_out, have_st);

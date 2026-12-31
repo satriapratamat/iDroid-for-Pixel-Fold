@@ -167,6 +167,14 @@ int resolve(const char* guest, bool follow_last, char* host_out, char* guest_out
 // whether it did.
 int resolve_stat(const char* guest, bool follow_last, char* host_out, struct stat* st_out,
                  bool* have_st, const char* base_guest = nullptr, char* guest_out = nullptr);
+// resolve_real(): upstream's name for resolve() on a path that already starts at the
+// guest's own root (a "real" name: the guest_out below, cwd(), fd_guest_path(), a
+// process's executable). Upstream's resolve_real() differs from resolve() only under a
+// chroot(2), where it resolves relative to the chroot root instead of the process's
+// root. The fork has no chroot(2) (upstream #5782 not ported), so per upstream's own
+// path.h comment ("Without a chroot the two are the same") this is resolve() exactly.
+// Kept under its own name so cherry-picks that call it (upstream has many) compile.
+int resolve_real(const char* real, bool follow_last, char* host_out, char* guest_out = nullptr);
 
 // For a resolved guest path, the inode of a directory the walker already saw on
 // the sealed macOS system volume. Zero for a miss, a link or a mutable path.
