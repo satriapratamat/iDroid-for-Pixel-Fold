@@ -4353,22 +4353,36 @@ trap::Sys posix_spawn(trap::Ctx& c, const uint64_t* a) {
         char hp[path::kMax];
         const char* raw_open = reinterpret_cast<const char*>(act + 14);
         const size_t open_len = strnlen(raw_open, 1024);
-        if (open_len < 1024) {
-          char gpth[1024];
-          memcpy(gpth, raw_open, open_len);
-          gpth[open_len] = 0;
-          if (path::resolve(gpth, !(oflag & (d::O_NOFOLLOW_ | d::O_SYMLINK_)), hp) == 0) {
-            int lflags = d::open_flags_to_linux(oflag, hp);
-            if (path::has_nofollow_prefix(gpth)) lflags |= O_NOFOLLOW;
-            int nfd = trap::spawn_open(hp, lflags, mode);
-            if (nfd >= 0 && nfd != fd) {
-              if (trap::replace_guest_slot(nfd, fd, 0) >= 0) {
-                if (setexec) kevent::fd_gone(fd);
-                trap::net_fd_closed(fd);
-                fsevents::forget(fd);
-              }
-              trap::close_guest_slot(nfd);
-            }
+        if (open_len >= 1024) fail_setup(d::ENAMETOOLONG_);
+        char gpth[1024];
+        memcpy(gpth, raw_open, open_len);
+        gpth[open_len] = 0;
+        // O_NOFOLLOW_ANY refuses a link anywhere in the path, as open(2) itself does through
+        // the resolver's no_link_anywhere. A refused action fails the spawn: the child must not
+        // run with the descriptor the parent had.
+        if (int e = path::resolve(gpth, !(oflag & (d::O_NOFOLLOW_ | d::O_SYMLINK_)), hp, nullptr,
+                                  nullptr, (oflag & d::O_NOFOLLOW_ANY_) != 0))
+          fail_setup(e);
+        int lflags = d::open_flags_to_linux(oflag, hp);
+        if (path::has_nofollow_prefix(gpth)) lflags |= O_NOFOLLOW;
+        int nfd = trap::spawn_open(hp, lflags, mode);
+        if (nfd < 0) {
+          // The host's console is root's alone, and a container has none. launchd names it for its
+          // jobs' standard descriptors, and restarts the system when a boot task does not start.
+          // So the child keeps what the parent has there, launchd's own output, unless exec closes it.
+          const int e = errno;
+          const bool no_console = e == EACCES || e == EPERM || e == ENOENT || e == ENXIO || e == ENODEV || e == EIO;
+          if (!no_console || strcmp(hp, "/dev/console") != 0) fail_setup(d::err(e));
+          const int parents = fcntl(fd, F_GETFD);
+          if (parents >= 0 && !(parents & FD_CLOEXEC)) break;
+          nfd = trap::spawn_open("/dev/null", lflags, mode);
+          if (nfd < 0) fail_setup(d::err(errno));
+        }
+        if (nfd != fd) {
+          if (trap::replace_guest_slot(nfd, fd, 0) >= 0) {
+            if (setexec) kevent::fd_gone(fd);
+            trap::net_fd_closed(fd);
+            fsevents::forget(fd);
           }
         }
         break;
