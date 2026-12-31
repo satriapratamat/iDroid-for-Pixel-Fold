@@ -27,6 +27,9 @@ private class Outline(val width: Float, val height: Float, val corner: Float, va
 
 private fun outline(d: Device) = when (d) {
     Device.PHONE -> Outline(94f, 192f, 19f, 4f, 0f)
+    // Unfolded the Duo is tablet-proportioned (its panels are ~0.69 as wide as they are tall,
+    // like the iPad's 132x192); its corners are a phone's.
+    Device.DUO -> Outline(132f, 192f, 19f, 4f, 0f)
     Device.PAD -> Outline(132f, 192f, 13f, 8f, 0f)
     Device.MAC -> Outline(224f, 146f, 9f, 6f, -12f)
     Device.WATCH -> Outline(106f, 124f, 33f, 7f, 0f)

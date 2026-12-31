@@ -137,6 +137,8 @@ internal abstract class SettingsPage(protected val a: SettingsActivity) {
 /** What a device's rows have in front. */
 internal fun Device.tile() = when (this) {
     Device.PHONE -> Tile(Signs.Phone, Hue.Blue)
+    // An iPhone too, so the phone sign; red tells it apart from the iPhone 14's blue tile.
+    Device.DUO -> Tile(Signs.Phone, Hue.Red)
     Device.PAD -> Tile(Signs.Tablet, Hue.Indigo)
     Device.MAC -> Tile(Signs.Laptop, Hue.Slate)
     Device.WATCH -> Tile(Signs.Watch, Hue.Orange)
