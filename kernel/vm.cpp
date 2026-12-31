@@ -218,6 +218,14 @@ void clear_outside_nesting(uint64_t lo, uint64_t hi) {
   }
 }
 
+// Upstream #5967's reset_low() restores untracked protection changes in the low range
+// below kGuestLo on a cache-preserving exec. The fork has no such range: the guest
+// starts at kGuestLo (4 GiB, end of __PAGEZERO), nothing is mapped below it and there
+// is no set_pagezero/guest_lo, so upstream's early return always holds here. The
+// definition was dropped by the #5967 merge (its context diverged); the calls stay, so
+// a future low range only needs this body filled in.
+void reset_low() {}
+
 }  // namespace
 
 void reserve_all() {
