@@ -267,11 +267,20 @@ bool identity_matches(int32_t fsid, const char* host_path);
 // The fsid a Mac's firmlinked files report (that of "/") when fsid is the Data volume's own;
 // fsid itself otherwise.
 int32_t firmlink_alias(int32_t fsid);
+// The device a Mac's System and Data volumes are joined under (that of Data), for a
+// file of either; any other fsid itself. Upstream #5737.
+int32_t joined_dev(int32_t fsid);
 int32_t volume_dev(int fd);
 Sys quarantine_file(uint32_t call, uint64_t arg);
 Sys unlink_file(const char* name);
 Sys rename_files(const char* from, const char* to, unsigned flags);
 bool volume_root(const char* guest);
+// The root object of the Data volume on a joined Mac (its id, not 2): the parent of
+// /Users there. Upstream #5737.
+constexpr uint64_t kMacDataRoot = 0xfffffff00000002;
+// The mount point of the volume's root object (id 2, or the Data root on a joined Mac):
+// nullptr when the id is not a volume's root. Upstream #5737.
+const char* volume_root_path(int32_t fsid, uint64_t id);
 // Prefix for the physical spelling of a Mac firmlink, or nullptr.
 const char* firmlink_mount(const char* guest);
 

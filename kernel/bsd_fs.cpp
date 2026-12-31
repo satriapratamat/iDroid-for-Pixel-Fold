@@ -2806,6 +2806,15 @@ const char* mount_point(int32_t fsid) {
   return nullptr;
 }
 
+// The mount point of the volume's root object (id 2, or the Data root on a joined Mac):
+// nullptr when the id is not a volume's root. Upstream #5737.
+const char* volume_root_path(int32_t fsid, uint64_t id) {
+  const bool joined = d::g_macos_ssv && joined_dev(fsid) == kMacData.fsid;
+  if (joined && id == kMacDataRoot) return kMacData.on;
+  if (id != 2) return nullptr;
+  return joined ? "/" : mount_point(fsid);
+}
+
 const char* firmlink_mount(const char* guest) {
   // tools/fwprep/macos.go represents these firmlinks with links pointing
   // from Data to the visible names. Match only a complete first component.
@@ -2912,6 +2921,12 @@ int32_t volume_dev(const char* host_path, bool* at_root) {
 
 int32_t firmlink_alias(int32_t fsid) {
   return d::g_macos_ssv && fsid == kMacData.fsid ? kMacMounts[0].fsid : fsid;
+}
+
+// The device a Mac's System and Data volumes are joined under (that of Data), for a
+// file of either; any other fsid itself. Upstream #5737; on iOS there is nothing to join.
+int32_t joined_dev(int32_t fsid) {
+  return d::g_macos_ssv && fsid == kMacMounts[0].fsid ? kMacData.fsid : fsid;
 }
 
 bool identity_matches(int32_t fsid, const char* host_path) {
