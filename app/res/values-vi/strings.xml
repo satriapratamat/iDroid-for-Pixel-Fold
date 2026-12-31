@@ -268,7 +268,6 @@
     <string name="settings_mac_touch_external">Khi macOS hiển thị trên màn hình ngoài, thiết bị này sẽ hoạt động như trackpad.</string>
     <string name="settings_mac_keyboard_button">Nút bàn phím nổi</string>
     <string name="settings_mac_top_handle">Tay nắm kéo xuống ở cạnh trên</string>
-    <string name="settings_mac_top_handle_detail">Hiển thị tay nắm mở thanh phím tắt ở giữa cạnh trên thanh menu. Nếu ẩn cả tay nắm này và nút bàn phím nổi thì cần bật lại trong Cài đặt để mở bàn phím ảo.</string>
     <string name="settings_mac_capture_keys">Gửi mọi phím tới macOS</string>
     <string name="settings_mac_capture_keys_on">Khi iDroid ở phía trước, bàn phím vật lý thuộc riêng về macOS: Win/Command, Ctrl, Alt và các phím tắt của chúng (Command-Tab, Control-Space…) tới Mac thay vì Android.</string>
     <string name="settings_mac_capture_keys_needs_bridge">Cần cầu đặc quyền (Shizuku hoặc Root) ở bên dưới. Trước lúc đó Android giữ Win/Command, Alt-Tab, Ctrl-Space và các phím tắt hệ thống khác cho riêng nó.</string>
