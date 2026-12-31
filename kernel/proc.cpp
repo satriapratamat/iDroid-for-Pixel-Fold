@@ -13,6 +13,7 @@
 #include "hostlink.h"
 #include "identity.h"
 #include "launch_boost.h"
+#include "start_boost.h"
 #include "panel_clients.h"
 #include "iokit.h"
 #include "iosurface.h"
@@ -95,6 +96,7 @@ std::atomic<uint32_t> g_reaper{kIdle};
 bool g_frame_thread_sent = false;
 
 pid_t fork_guest(int32_t inherit_shm_child_pid = 0) {
+  start_boost::begin(start_boost::kForkNs);
   loader::stop_cache_prefetch();
   mig::before_fork();
   battery::before_fork();
@@ -176,6 +178,7 @@ pid_t fork_guest(int32_t inherit_shm_child_pid = 0) {
   hostlink::battery_after_fork(child == 0);
   battery::after_fork(child == 0);
   mig::after_fork(child == 0);
+  if (child > 0) start_boost::begin(start_boost::kForkNs, start_boost::kFast);  // the fastest is the child's
   errno = saved_errno;
   return child;
 }
@@ -1518,6 +1521,7 @@ static void clear_assumed_identity();
   char resolved[path::kMax];
   record_exec_image(path_buf, resolved, sizeof resolved, argc, argv, own_responsibility);
   launch_boost::end();
+  start_boost::begin(start_boost::kExecNs);
   g_frame_thread_sent = false;
   start_order::end();
   exec_affinity(resolved);
@@ -1894,6 +1898,7 @@ static void clear_assumed_identity();
   // hdiutil's output supplies the shell arguments. Neither the spawn deadline nor
   // the suspended interval should include extracting or ejecting an image.
   if (hdiutil) {
+    start_boost::end();  // the host program it runs would inherit the clamp for good
     char** reply = diskimage::run_exec(request);
     for (int i = 0; i < argc; ++i) free(argv[i]);
     free(argv);
