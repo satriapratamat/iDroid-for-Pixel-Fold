@@ -3730,6 +3730,19 @@ namespace {
 // The spawn child has its own Mach namespace. Resolve PSFA_FILEPORT_DUP2
 // (Darwin _psfa_action_t, XNU bsd/sys/spawn_internal.h) in the caller's
 // namespace, keeping the fileport key in unused space in our private copy.
+// An OPEN action that the resolver or the host open refuses has to fail the spawn: the child
+// must not run with the descriptor the parent had (XNU answers posix_spawn's caller with the
+// error). That answer travels through the same setup handshake the session and fileport
+// actions use, so a spawn that has one waits for it.
+static bool spawn_has_open_actions(const std::vector<uint8_t>& actions) {
+  for (size_t i = 0; i < actions.size(); i += 1040) {
+    int type;
+    memcpy(&type, &actions[i], 4);
+    if (type == 0) return true;
+  }
+  return false;
+}
+
 static int resolve_spawn_fileports(std::vector<uint8_t>& actions, bool setexec, bool& needed) {
   for (size_t i = 0; i < actions.size(); i += 1040) {
     int type, target;
@@ -4061,7 +4074,7 @@ trap::Sys posix_spawn(trap::Ctx& c, const uint64_t* a) {
   if (int e = resolve_spawn_fileports(fa_actions, setexec, has_fileports)) return trap::Sys::fail(e);
   // The caller may drop its last send right immediately after spawn returns.
   // Reuse the session setup handshake to wait until the child has copied it.
-  const bool wait_setup = want_setsid || has_fileports;
+  const bool wait_setup = want_setsid || has_fileports || spawn_has_open_actions(fa_actions);
   if (setexec && !trap::begin_open_exec()) return trap::Sys::fail(d::EBUSY_);
   if (setexec && (want_setpgroup || want_setsid)) {
     // XNU (bsd/kern/kern_exec.c) ends the process with SIGKILL when SETEXEC cannot apply
