@@ -180,7 +180,8 @@ internal class PackagesPage(a: SettingsActivity) : SettingsPage(a) {
                     }
                 }
                 try {
-                    client.installBootstrap(wanted, also, null, ::told)
+                    val staged = if (device.ios()) stageBootstrapPackage(wanted, ::told) else null
+                    client.installBootstrap(wanted, also, staged, ::told)
                 } finally {
                     watch.interrupt()
                 }
@@ -192,6 +193,47 @@ internal class PackagesPage(a: SettingsActivity) : SettingsPage(a) {
                     R.string.settings_bootstrap_install_title, a.getString(R.string.settings_bootstrap_already_installed),
                 ) else failed(R.string.settings_bootstrap_install_failed_title, R.string.settings_bootstrap_install_failed, it)
             }
+        }
+    }
+
+    /**
+     * Stages the pinned Irisin package for [layout] into the guest for
+     * Bootstrap Install, or null where that is not possible: the daemon then
+     * falls back to fetching the latest release itself, as before. The
+     * download uses the host's trust store and is checked against fwprep's
+     * pinned size and SHA-256, so a guest that cannot validate GitHub's
+     * certificate chain still gets its bootstrap. Only iOS layouts have a
+     * pinned package; tvOS keeps the live lookup.
+     */
+    private fun stageBootstrapPackage(
+        layout: String,
+        told: (DaemonClient.BootstrapStatus) -> Unit,
+    ): String? {
+        try {
+            val home = root.parentFile ?: return null
+            val app = a.applicationContext
+            val fwprep = File(app.applicationInfo.nativeLibraryDir, "libfwprep.so")
+            if (!fwprep.isFile) return null
+            var version = "iDroid"
+            try {
+                version = "iDroid/" + app.packageManager.getPackageInfo(app.packageName, 0).versionName
+            } catch (_: Exception) {
+            }
+            val dir = File(home, "bootstrap-irisin")
+            val item = PackageDownload.stagedIrisinItem(fwprep, layout)
+            PackageDownload.fetch(
+                listOf(item), dir, PackageDownload.https(version),
+                PackageDownload.Progress { done, total ->
+                    told(DaemonClient.BootstrapStatus(
+                        "downloading", layout, done, total, null, null, null, null, null, -1, null,
+                    ))
+                },
+                java.util.concurrent.atomic.AtomicBoolean(false),
+            )
+            return PackageBootstrap.stageIrisinPackage(root, File(dir, item.name))
+        } catch (e: Exception) {
+            android.util.Log.w("iDroid", "could not stage Irisin for Bootstrap Install; using the live lookup", e)
+            return null
         }
     }
 
