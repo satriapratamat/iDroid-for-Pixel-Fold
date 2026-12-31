@@ -27,10 +27,10 @@ Signed-off-by: AS-096 <82575215+AS-096@users.noreply.github.com>
  1 file changed, 170 insertions(+), 16 deletions(-)
 
 diff --git a/crates/metal2vulkan-runtime/src/texture.rs b/crates/metal2vulkan-runtime/src/texture.rs
-index cf006bab884b132871fde4460dddb117428e9de9..529bd971a4fb8e41f6e7f986efe994f987f0f680 100644
+index 59af6ecce301c80c4003185ac70b33f51b420c80..04303a1e490255e116646550400f5941b3c74d74 100644
 --- a/crates/metal2vulkan-runtime/src/texture.rs
 +++ b/crates/metal2vulkan-runtime/src/texture.rs
-@@ -3144,6 +3144,75 @@ impl Device {
+@@ -3168,6 +3168,75 @@ impl Device {
          Ok(answer)
      }
  
@@ -106,7 +106,7 @@ index cf006bab884b132871fde4460dddb117428e9de9..529bd971a4fb8e41f6e7f986efe994f9
      /// For the device tests: [`Device::minimum_linear_texture_alignment`]'s answer as it was
      /// reached before one plan of a usage served every width, a plan of each width, with no
      /// answer kept: the reference its answer is compared with.
-@@ -3905,7 +3974,7 @@ impl Device {
+@@ -3943,7 +4012,7 @@ impl Device {
              Ok(laid) => laid,
              Err(cause) => return Ok(Some(cause)),
          };
@@ -115,7 +115,7 @@ index cf006bab884b132871fde4460dddb117428e9de9..529bd971a4fb8e41f6e7f986efe994f9
          let fit = fit_linear(&mut plan, over.bind, |plan, bind| {
              // SAFETY: the device is live, and `plan` was checked against its image format query;
              // no image is bound.
-@@ -3953,7 +4022,7 @@ impl Device {
+@@ -3991,7 +4060,7 @@ impl Device {
              _ => self.prepare(&d)?,
          };
          if d.pixel_format == PixelFormat::RGB9E5Float
@@ -124,7 +124,7 @@ index cf006bab884b132871fde4460dddb117428e9de9..529bd971a4fb8e41f6e7f986efe994f9
          {
              plan.preserve_shared_exponents(self.core(), &d, &shape);
          }
-@@ -4021,7 +4090,7 @@ impl Device {
+@@ -4059,7 +4128,7 @@ impl Device {
          let mut found = None;
          // Where it would not lie in place, whether it is the counted copy or refused.
          let unplaced = match &source {
@@ -133,7 +133,7 @@ index cf006bab884b132871fde4460dddb117428e9de9..529bd971a4fb8e41f6e7f986efe994f9
              _ => Unplaced::Copy,
          };
          let fed = matches!(source, Source::Fed).then(Arc::<Fed>::default);
-@@ -4041,7 +4110,7 @@ impl Device {
+@@ -4079,7 +4148,7 @@ impl Device {
                  }
                  (None, vk::ImageLayout::UNDEFINED, plan.home())
              }
@@ -142,7 +142,7 @@ index cf006bab884b132871fde4460dddb117428e9de9..529bd971a4fb8e41f6e7f986efe994f9
                  let form = match unplaced {
                      // A tiled texture asks nothing of the linear image: its own image holds a copy.
                      // Its buffer's rows hold its first level, from which it makes the rest.
-@@ -4129,8 +4198,16 @@ impl Device {
+@@ -4167,8 +4236,16 @@ impl Device {
              (Source::HeapOwn(block, _), _) => (Bind::Pooled, Some(Under::Heap { block, at: None })),
              // The counted copy, or a tiled texture.
              (Source::Over(..), None) => (Bind::Pooled, None),
@@ -161,7 +161,7 @@ index cf006bab884b132871fde4460dddb117428e9de9..529bd971a4fb8e41f6e7f986efe994f9
                  texels = Some(RowBytes {
                      bytes: u64::from(d.width) * over_texel(&d, &plan)?,
                      pitch: bytes_per_row,
-@@ -8169,10 +8246,18 @@ fn over_bind(
+@@ -8207,10 +8284,18 @@ fn over_bind(
      ground: &Ground,
      (offset, bytes_per_row): (u64, u64),
      laid: Laid,
@@ -181,9 +181,9 @@ index cf006bab884b132871fde4460dddb117428e9de9..529bd971a4fb8e41f6e7f986efe994f9
      let dma_buf = (ground.dma_buf).filter(|_| matches!(laid, Laid::DmaBuf { explicit: true }));
      let restore_limit = matches!(laid, Laid::HostMemory { .. }).then_some(ground.length - offset);
      let explicit = match laid {
-@@ -8227,9 +8312,10 @@ enum Source<'a> {
-     /// the image cannot share it, and a `Memoryless` or `Stencil8` descriptor's in any heap
-     /// ([`Device::new_heap_texture`]).
+@@ -8265,9 +8350,10 @@ enum Source<'a> {
+     /// the image cannot share it, one whose image the heap's memory does not take, and a
+     /// `Memoryless` or `Stencil8` descriptor's in any heap ([`Device::new_heap_texture`]).
      HeapOwn(Arc<Block>, HeapRange),
 -    /// A buffer, the texture's offset in it, its rows' pitch, and what the making does where the
 -    /// device's linear image does not take it.
@@ -195,7 +195,7 @@ index cf006bab884b132871fde4460dddb117428e9de9..529bd971a4fb8e41f6e7f986efe994f9
  }
  
  /// What [`Device::texture`] does with a texture over a buffer that it would not make in place.
-@@ -14432,7 +14518,7 @@ impl Buffer {
+@@ -14480,7 +14566,7 @@ impl Buffer {
          over_format(descriptor)?;
          let d = self.over_descriptor(descriptor);
          self.shared_for_tiled()?;
@@ -204,7 +204,7 @@ index cf006bab884b132871fde4460dddb117428e9de9..529bd971a4fb8e41f6e7f986efe994f9
          self.device().texture(&d, Reach::Index(index), tiled, None)
      }
  
-@@ -14522,16 +14608,32 @@ impl Buffer {
+@@ -14570,16 +14656,32 @@ impl Buffer {
      /// [`Device::new_texture`] answers of a texture of the format ([`Gap::TwoPlaneUse`] among
      /// them) and what [`Buffer::new_texture`] answers of either plane's texture.
      pub fn new_ycbcr_texture(
@@ -238,7 +238,7 @@ index cf006bab884b132871fde4460dddb117428e9de9..529bd971a4fb8e41f6e7f986efe994f9
          }
          let gap = || {
              Error::Unsupported(Gap::TextureFormat {
-@@ -14640,7 +14742,7 @@ impl Buffer {
+@@ -14688,7 +14790,7 @@ impl Buffer {
              }),
          };
          let (offset, bytes_per_row) = planes[0];
@@ -247,7 +247,7 @@ index cf006bab884b132871fde4460dddb117428e9de9..529bd971a4fb8e41f6e7f986efe994f9
          let reach = Reach::Index(index);
          let texture = device.texture_answered(&luma, reach, over, None, Some(answered))?;
          if unstored {
-@@ -14668,6 +14770,7 @@ impl Buffer {
+@@ -14716,6 +14818,7 @@ impl Buffer {
          d: &TextureDescriptor,
          index: Option<u32>,
          planes: [(u64, u64); 2],
@@ -255,7 +255,7 @@ index cf006bab884b132871fde4460dddb117428e9de9..529bd971a4fb8e41f6e7f986efe994f9
      ) -> Result<Texture, Error> {
          if d.texture_type != TextureType::Type2D
              || d.mipmap_level_count != 1
-@@ -14705,7 +14808,14 @@ impl Buffer {
+@@ -14753,7 +14856,14 @@ impl Buffer {
          } else {
              Unplaced::Copy
          };
@@ -271,7 +271,7 @@ index cf006bab884b132871fde4460dddb117428e9de9..529bd971a4fb8e41f6e7f986efe994f9
          let image = alpha.inner.imaged();
          // Its element of set 2 where shaders are made to read the texture, or where they are not
          // but the runtime reads it all the same, its plane at home in a layout an element names.
-@@ -14752,7 +14862,7 @@ impl Buffer {
+@@ -14800,7 +14910,7 @@ impl Buffer {
              }),
          };
          let (offset, bytes_per_row) = planes[0];
@@ -280,7 +280,7 @@ index cf006bab884b132871fde4460dddb117428e9de9..529bd971a4fb8e41f6e7f986efe994f9
          device.texture_answered(d, Reach::Index(index), over, None, Some(answered))
      }
  
-@@ -14848,12 +14958,24 @@ impl Buffer {
+@@ -14896,12 +15006,24 @@ impl Buffer {
      /// lies in place over host memory's import, with `fence` around its restore. A texture buffer
      /// restores nothing.
      fn texture_over(
@@ -305,7 +305,7 @@ index cf006bab884b132871fde4460dddb117428e9de9..529bd971a4fb8e41f6e7f986efe994f9
      ) -> Result<Texture, Error> {
          over_format(descriptor)?;
          let d = self.over_descriptor(descriptor);
-@@ -14862,7 +14984,7 @@ impl Buffer {
+@@ -14910,7 +15032,7 @@ impl Buffer {
              let at = (offset, bytes_per_row);
              return (self.device()).texel_texture(&d, usage, reach, self, at, false);
          }
@@ -314,7 +314,7 @@ index cf006bab884b132871fde4460dddb117428e9de9..529bd971a4fb8e41f6e7f986efe994f9
          self.device().texture(&d, reach, over, fence)
      }
  
-@@ -15977,4 +16099,36 @@ mod explicit_in_block_tests {
+@@ -16025,4 +16147,36 @@ mod explicit_in_block_tests {
              vk::ImageUsageFlags::COLOR_ATTACHMENT | vk::ImageUsageFlags::STORAGE
          ));
      }

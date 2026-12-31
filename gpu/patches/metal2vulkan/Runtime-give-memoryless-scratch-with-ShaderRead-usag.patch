@@ -101,10 +101,10 @@ index 0a6596bbce54870a5f3afd73321d133b16615125..0584fd976955c070385ececc2bd26934
      swizzled.swizzle.red = TextureSwizzle::Blue;
      none(&swizzled);
 diff --git a/crates/metal2vulkan-runtime/src/texture.rs b/crates/metal2vulkan-runtime/src/texture.rs
-index 39c181ef801a576f1ae192abacfdf95a26077416..2db88ec63c05df3fafade20728f03bd06f99e7b1 100644
+index e2f5701b201e9d37980fa58b53587d5060951fc6..69372b5f3690fdde890141ea2f733de243e6b450 100644
 --- a/crates/metal2vulkan-runtime/src/texture.rs
 +++ b/crates/metal2vulkan-runtime/src/texture.rs
-@@ -7306,6 +7306,12 @@ fn drawn_resolve(d: &TextureDescriptor) -> bool {
+@@ -7344,6 +7344,12 @@ fn drawn_resolve(d: &TextureDescriptor) -> bool {
  
  /// Candidate `(usage, home)` pairs for backing a standalone `Memoryless` render-target texture as
  /// a transient attachment in lazily allocated memory, in preference order.
@@ -117,7 +117,7 @@ index 39c181ef801a576f1ae192abacfdf95a26077416..2db88ec63c05df3fafade20728f03bd0
  pub(crate) fn transient_usage_candidates(
      d: &TextureDescriptor,
      usage: TextureUsage,
-@@ -7314,10 +7320,9 @@ pub(crate) fn transient_usage_candidates(
+@@ -7352,10 +7358,9 @@ pub(crate) fn transient_usage_candidates(
      plan: &Plan,
  ) -> [Option<(vk::ImageUsageFlags, vk::ImageLayout)>; 2] {
      let plain_memless = d.storage_mode == StorageMode::Memoryless && lazily_allocated != 0;

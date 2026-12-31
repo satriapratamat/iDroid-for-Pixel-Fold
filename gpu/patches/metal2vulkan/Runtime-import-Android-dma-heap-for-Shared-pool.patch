@@ -943,10 +943,10 @@ index 54b4ac50dd315ef5a32c7f81679cacfe8468494a..641b27e631ecf06fa6e489d862d0e929
      // SAFETY: `stat` is written by the call where it succeeds, and read only then.
      match unsafe { libc::fstat(fd, stat.as_mut_ptr()) } {
 diff --git a/crates/metal2vulkan-runtime/src/memory.rs b/crates/metal2vulkan-runtime/src/memory.rs
-index b52e0803d7281602b81f6d8ae3fc73820917935c..710d0799018d9336eb1b3f25189403ca7cfa77cf 100644
+index d0c5442daea6cf313354bbcdf8470e5b7eed1649..68bf4278e18d091a64cf0ec8306380805e5c3544 100644
 --- a/crates/metal2vulkan-runtime/src/memory.rs
 +++ b/crates/metal2vulkan-runtime/src/memory.rs
-@@ -829,6 +829,8 @@ pub(crate) struct Memory {
+@@ -788,6 +788,8 @@ pub(crate) struct Memory {
      /// True when the underlying pooled allocation was created with
      /// `VK_EXTERNAL_MEMORY_HANDLE_TYPE_DMA_BUF_BIT_EXT` export info.
      exported_dmabuf: bool,
@@ -955,7 +955,7 @@ index b52e0803d7281602b81f6d8ae3fc73820917935c..710d0799018d9336eb1b3f25189403ca
      /// A Private block in another memory type than the Private one, which was out of memory.
      spilled: bool,
      /// A texture block's: how far images of each kind ever reached into its allocation, which it
-@@ -906,6 +908,11 @@ impl Memory {
+@@ -865,6 +867,11 @@ impl Memory {
          self.exported_dmabuf
      }
  
@@ -967,7 +967,7 @@ index b52e0803d7281602b81f6d8ae3fc73820917935c..710d0799018d9336eb1b3f25189403ca
      /// The `VkBuffer` that commands reach the block's byte `offset` through, and that byte's offset
      /// in it: the allocation's buffer, which spans the allocation, at the block's base plus
      /// `offset`.
-@@ -948,6 +955,7 @@ impl Memory {
+@@ -907,6 +914,7 @@ impl Memory {
              device_local: core.device_local & (1 << index) != 0,
              memory_type: index,
              exported_dmabuf: false,
@@ -975,7 +975,7 @@ index b52e0803d7281602b81f6d8ae3fc73820917935c..710d0799018d9336eb1b3f25189403ca
              spilled: false,
              sides: Sides::new(len),
              own: Some(own),
-@@ -1382,6 +1390,7 @@ struct Allocation {
+@@ -1341,6 +1349,7 @@ struct Allocation {
      device_local: bool,
      memory_type: u32,
      exported_dmabuf: bool,
@@ -983,7 +983,7 @@ index b52e0803d7281602b81f6d8ae3fc73820917935c..710d0799018d9336eb1b3f25189403ca
      spilled: bool,
      /// The host charge its making took ([`allocate_spilling`]), which its free gives back.
      charged: u64,
-@@ -2186,6 +2195,7 @@ struct Carve {
+@@ -2145,6 +2154,7 @@ struct Carve {
      device_local: bool,
      memory_type: u32,
      exported_dmabuf: bool,
@@ -991,7 +991,7 @@ index b52e0803d7281602b81f6d8ae3fc73820917935c..710d0799018d9336eb1b3f25189403ca
      spilled: bool,
      sides: Sides,
  }
-@@ -2208,6 +2218,7 @@ impl Carve {
+@@ -2167,6 +2177,7 @@ impl Carve {
              device_local: self.device_local,
              memory_type: self.memory_type,
              exported_dmabuf: self.exported_dmabuf,
@@ -999,7 +999,7 @@ index b52e0803d7281602b81f6d8ae3fc73820917935c..710d0799018d9336eb1b3f25189403ca
              spilled: self.spilled,
              sides: self.sides,
              own: None,
-@@ -3205,6 +3216,7 @@ impl Pool {
+@@ -3158,6 +3169,7 @@ impl Pool {
                  dmabuf: None,
                  memory_type: 0,
                  exported_dmabuf: false,
@@ -1007,7 +1007,7 @@ index b52e0803d7281602b81f6d8ae3fc73820917935c..710d0799018d9336eb1b3f25189403ca
                  device_local: !spilled,
                  spilled,
                  charged: 0,
-@@ -4109,6 +4121,7 @@ impl Allocation {
+@@ -4062,6 +4074,7 @@ impl Allocation {
              device_local: self.device_local,
              memory_type: self.memory_type,
              exported_dmabuf: self.exported_dmabuf,
@@ -1015,7 +1015,7 @@ index b52e0803d7281602b81f6d8ae3fc73820917935c..710d0799018d9336eb1b3f25189403ca
              spilled: self.spilled,
              sides: self.sides,
          }
-@@ -5291,6 +5304,112 @@ pub(crate) unsafe fn allocate(
+@@ -5241,6 +5254,112 @@ pub(crate) unsafe fn allocate(
  ///
  /// Err: what the allocation, the bind or the map returns; [`Limit::AllocationAddress`] where the
  /// device placed the buffer's address off a multiple of [`BASE_ADDRESS`], the allocation freed.
@@ -1128,7 +1128,7 @@ index b52e0803d7281602b81f6d8ae3fc73820917935c..710d0799018d9336eb1b3f25189403ca
  fn make_allocation(
      core: &Core,
      store: Store,
-@@ -5305,12 +5424,16 @@ fn make_allocation(
+@@ -5255,12 +5374,16 @@ fn make_allocation(
          vk::BufferOpaqueCaptureAddressCreateInfo::default().opaque_capture_address(asked.buffer);
      let mut memory_at =
          vk::MemoryOpaqueCaptureAddressAllocateInfo::default().opaque_capture_address(asked.memory);
@@ -1147,7 +1147,7 @@ index b52e0803d7281602b81f6d8ae3fc73820917935c..710d0799018d9336eb1b3f25189403ca
      let (create, allocate) = match core.capture_replay.is_ok() && !export_dmabuf {
          true => (crate::replay::POOL_BUFFER, crate::replay::POOL_MEMORY),
          false => Default::default(),
-@@ -5347,14 +5470,45 @@ fn make_allocation(
+@@ -5297,14 +5420,45 @@ fn make_allocation(
      if replay.is_some() {
          allocate_info = allocate_info.push_next(&mut memory_at);
      }
@@ -1198,7 +1198,7 @@ index b52e0803d7281602b81f6d8ae3fc73820917935c..710d0799018d9336eb1b3f25189403ca
              Ok(made) => made,
              Err(error) => {
                  // SAFETY: the buffer is unused.
-@@ -5376,6 +5530,7 @@ fn make_allocation(
+@@ -5326,6 +5480,7 @@ fn make_allocation(
          dmabuf: None,
          memory_type: index,
          exported_dmabuf: export_dmabuf,
@@ -1206,7 +1206,7 @@ index b52e0803d7281602b81f6d8ae3fc73820917935c..710d0799018d9336eb1b3f25189403ca
          device_local: !took.spilled && core.device_local & (1 << index) != 0,
          spilled: took.spilled,
          charged: took.charged,
-@@ -5471,14 +5626,22 @@ fn make_allocation(
+@@ -5421,14 +5576,22 @@ fn make_allocation(
          }
          #[cfg(unix)]
          if export_dmabuf {
@@ -1237,7 +1237,7 @@ index b52e0803d7281602b81f6d8ae3fc73820917935c..710d0799018d9336eb1b3f25189403ca
                  }
              }
          }
-@@ -6331,6 +6494,7 @@ mod dmabuf_fit_tests {
+@@ -6281,6 +6444,7 @@ mod dmabuf_fit_tests {
              device_local: true,
              memory_type: 4,
              exported_dmabuf,
@@ -1245,7 +1245,7 @@ index b52e0803d7281602b81f6d8ae3fc73820917935c..710d0799018d9336eb1b3f25189403ca
              spilled: false,
              charged: 0,
              sides: Sides::new(ALLOCATION_LEN),
-@@ -6408,6 +6572,7 @@ mod dmabuf_fit_tests {
+@@ -6358,6 +6522,7 @@ mod dmabuf_fit_tests {
                  device_local: true,
                  memory_type: 0,
                  exported_dmabuf: false,
@@ -1253,7 +1253,7 @@ index b52e0803d7281602b81f6d8ae3fc73820917935c..710d0799018d9336eb1b3f25189403ca
                  spilled: false,
                  charged: 0,
                  sides: Sides::new(PRIVATE_ALLOCATION_LEN),
-@@ -6583,6 +6748,7 @@ mod dmabuf_fit_tests {
+@@ -6514,6 +6679,7 @@ mod dmabuf_fit_tests {
                  device_local: true,
                  memory_type: 0,
                  exported_dmabuf: false,
@@ -1261,7 +1261,7 @@ index b52e0803d7281602b81f6d8ae3fc73820917935c..710d0799018d9336eb1b3f25189403ca
                  spilled: false,
                  charged: 0,
                  sides: Sides::new(len),
-@@ -6643,4 +6809,12 @@ mod dmabuf_fit_tests {
+@@ -6562,4 +6728,12 @@ mod dmabuf_fit_tests {
              Some(vk::DeviceMemory::from_raw(4))
          );
      }

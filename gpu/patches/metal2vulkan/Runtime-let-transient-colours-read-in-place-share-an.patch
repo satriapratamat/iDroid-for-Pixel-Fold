@@ -391,7 +391,7 @@ index 3884e6a50830e8c70bebb8eeae4088498a19bf4d..e6e693e1f7eb616c8051c482c02a7c28
                  told.set(false);
              }
 diff --git a/crates/metal2vulkan-runtime/src/texture.rs b/crates/metal2vulkan-runtime/src/texture.rs
-index 2db88ec63c05df3fafade20728f03bd06f99e7b1..cf006bab884b132871fde4460dddb117428e9de9 100644
+index 69372b5f3690fdde890141ea2f733de243e6b450..59af6ecce301c80c4003185ac70b33f51b420c80 100644
 --- a/crates/metal2vulkan-runtime/src/texture.rs
 +++ b/crates/metal2vulkan-runtime/src/texture.rs
 @@ -88,7 +88,7 @@ use metal2vulkan::pipeline::{
@@ -451,7 +451,7 @@ index 2db88ec63c05df3fafade20728f03bd06f99e7b1..cf006bab884b132871fde4460dddb117
                      _ => false,
                  };
                  let stencil = stencil.is_some();
-@@ -3919,6 +3945,7 @@ impl Device {
+@@ -3957,6 +3983,7 @@ impl Device {
          answered: Option<Answered>,
      ) -> Result<Texture, Error> {
          let d = *descriptor;
@@ -459,7 +459,7 @@ index 2db88ec63c05df3fafade20728f03bd06f99e7b1..cf006bab884b132871fde4460dddb117
          let (shape, mut plan, usage) = match &source {
              Source::Passing(held, aspect, rendered) => {
                  self.prepare_passing(&d, held, *aspect, *rendered)?
-@@ -3937,6 +3964,7 @@ impl Device {
+@@ -3975,6 +4002,7 @@ impl Device {
              Reach::Index(index) => (index, None),
              Reach::Views => (None, None),
              Reach::TransientFallback(at) => (None, Some(at)),
@@ -467,7 +467,7 @@ index 2db88ec63c05df3fafade20728f03bd06f99e7b1..cf006bab884b132871fde4460dddb117
          };
          let core = self.core();
          // A texture of a format with a second plane that shaders read or a pass renders holds the
-@@ -4136,7 +4164,7 @@ impl Device {
+@@ -4174,7 +4202,7 @@ impl Device {
          };
          let pre_reads = plan.attachment_reads;
          let mut is_transient = false;
@@ -476,7 +476,7 @@ index 2db88ec63c05df3fafade20728f03bd06f99e7b1..cf006bab884b132871fde4460dddb117
              .then(|| transient_plan(core, &d, usage, &shape, &plan))
              .flatten();
          // Where the linear image with the feedback usage does not lie as the texture's bytes do,
-@@ -4504,7 +4532,10 @@ impl Device {
+@@ -4542,7 +4570,10 @@ impl Device {
              transient_fetch: match borrowed_index {
                  Some(at) => Some(TransientFetch::Fallback(at)),
                  None if is_transient && index.is_some() && pre_reads => {
@@ -488,7 +488,7 @@ index 2db88ec63c05df3fafade20728f03bd06f99e7b1..cf006bab884b132871fde4460dddb117
                  }
                  None => None,
              },
-@@ -8175,6 +8206,8 @@ enum Reach {
+@@ -8213,6 +8244,8 @@ enum Reach {
      Views,
      /// Lazy non-transient fallback borrowing its parent texture's `(index, owner)`.
      TransientFallback((u32, Owner)),
@@ -497,7 +497,7 @@ index 2db88ec63c05df3fafade20728f03bd06f99e7b1..cf006bab884b132871fde4460dddb117
  }
  
  /// What a texture's image is made from.
-@@ -15187,7 +15220,7 @@ impl Device {
+@@ -15235,7 +15268,7 @@ impl Device {
                  return refused(Refusal::TextureIndex { index });
              }
              Reach::Index(index) => index,
@@ -506,7 +506,7 @@ index 2db88ec63c05df3fafade20728f03bd06f99e7b1..cf006bab884b132871fde4460dddb117
          };
          let form = texel_form(core, d.pixel_format, d.usage)?;
          let alignment = core.texels.alignment(u64::from(form.element));
-@@ -15691,6 +15724,26 @@ impl Device {
+@@ -15739,6 +15772,26 @@ impl Device {
      }
  }
  
@@ -533,7 +533,7 @@ index 2db88ec63c05df3fafade20728f03bd06f99e7b1..cf006bab884b132871fde4460dddb117
  impl Texture {
      /// The texture's image, for an upload to hold.
      pub(crate) fn held_image(&self) -> Arc<Image> {
-@@ -15701,19 +15754,22 @@ impl Texture {
+@@ -15749,19 +15802,22 @@ impl Texture {
      /// materialises a non-transient fallback when attached past the colours the device reads in place
      /// or without `own_inputs`.
      pub(crate) fn needs_transient_fetch(&self) -> bool {
@@ -559,7 +559,7 @@ index 2db88ec63c05df3fafade20728f03bd06f99e7b1..cf006bab884b132871fde4460dddb117
              let reach = Reach::TransientFallback(at);
              let fallback = device.texture(&self.inner.descriptor, reach, Source::Plain, None)?;
              let image = fallback.inner.imaged();
-@@ -15732,11 +15788,42 @@ impl Texture {
+@@ -15780,11 +15836,42 @@ impl Texture {
          })
      }
  
