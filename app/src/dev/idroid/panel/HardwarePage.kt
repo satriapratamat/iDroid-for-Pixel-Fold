@@ -36,6 +36,16 @@ internal class HardwarePage(a: SettingsActivity) : SettingsPage(a) {
                 listOf(privilege(HostPrivilege.activeTier())), footer = words(R.string.settings_privilege_detail),
             ))
         }
+        // Guest mobile data is a separate, host-side gate on the guest's traffic:
+        // it must not be confused with the display-only Mobile signal row above.
+        add(Section(
+            listOf(SwitchItem(words(R.string.guest_mobile_data), NetworkLink.guestCellularAllowed(a),
+                "mobile data cellular guest network sim internet 移动 蜂窝 数据 流量") {
+                NetworkLink.setGuestCellularAllowed(a, it)
+                a.changed()
+            }),
+            footer = words(R.string.guest_mobile_data_detail),
+        ))
         add(permissions(device))
     }
 
