@@ -2160,7 +2160,9 @@ final class PanelView extends SurfaceView implements SurfaceHolder.Callback, Pan
     /** One snapshot about a second for the Duo's blurred backdrop (main thread). */
     private final Runnable snapshotTick = () -> {
         snapshotTickPosted = false;
-        if (!duo || displayFill || failed) {
+        // No duo check here: the tick is only ever posted by maybeStartSnapshotTick,
+        // which already requires duo (and duo never changes for this panel).
+        if (displayFill || failed) {
             disarmSnapshot();
             return;
         }
