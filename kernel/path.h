@@ -11,6 +11,8 @@
 
 struct stat;
 
+namespace idroid::darwin { extern bool g_macos_ssv; }
+
 namespace idroid::path {
 
 inline constexpr size_t kMax = 4096;
