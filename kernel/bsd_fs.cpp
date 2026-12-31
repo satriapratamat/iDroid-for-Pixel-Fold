@@ -2556,7 +2556,7 @@ bool preboot_path(int32_t fsid, uint64_t ino, char* out, size_t cap) {
     shm::Hold h(g_ino_cache->preboot_lock);
     index = g_ino_cache->preboot.load(std::memory_order_relaxed);
     if (!index) {
-      if (path::resolve(kMacPreboot, true, host) || volume_dev(host) != fsid) return false;
+      if (path::resolve_real(kMacPreboot, true, host) || volume_dev(host) != fsid) return false;
       int fd = open(host, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
       if (fd < 0) return false;
       index = shm::make<PrebootIndex>();
@@ -2588,7 +2588,7 @@ bool preboot_path(int32_t fsid, uint64_t ino, char* out, size_t cap) {
   char* guest = buf + pos;
   memcpy(guest, kMacPreboot, sizeof kMacPreboot - 1);
   struct stat st;
-  if (path::resolve(guest, false, host) || volume_dev(host) != fsid ||
+  if (path::resolve_real(guest, false, host) || volume_dev(host) != fsid ||
       lstat(host, &st) || static_cast<uint64_t>(st.st_ino) != ino) return false;
   record_inode_path(fsid, ino, guest);
   memcpy(out, guest, sizeof buf - pos);
@@ -2703,7 +2703,7 @@ bool find_inode_path(int32_t fsid, uint64_t ino, char* out, size_t cap, const ch
     memcpy(parent, stale, len);
     parent[len] = 0;
     int budget = 4096;
-    if (path::resolve(parent, true, host) == 0 &&
+    if (path::resolve_real(parent, true, host) == 0 &&
         find_inode_at(host, parent, fsid, ino, out, cap, kInodeWalkDepth, &budget, nullptr, 0))
       return true;
   }
@@ -2711,7 +2711,7 @@ bool find_inode_path(int32_t fsid, uint64_t ino, char* out, size_t cap, const ch
   auto try_root = [&](const char* r, int start_depth, int* budget,
                       const char* const* skip, size_t n_skip, Walk walk = Walk::Tree) -> bool {
     char h[path::kMax];
-    if (path::resolve(r, true, h) != 0) return false;
+    if (path::resolve_real(r, true, h) != 0) return false;
     struct stat st;
     if (lstat(h, &st) == 0 && identity_matches(fsid, h) && static_cast<uint64_t>(st.st_ino) == ino) {
       record_inode_path(volume_dev(h), st.st_ino, r);
@@ -2765,6 +2765,17 @@ bool find_inode_path(int32_t fsid, uint64_t ino, char* out, size_t cap, const ch
   // /System, whose files no one replaces.) Keep the full original 4096-entry budget.
   static const char* const kRoots[] = {"/private/var/mobile", "/private/var/containers",
                                        "/private/var/db", "/private/var/tmp", "/private/tmp"};
+
+  // The folders for temporary files, with budgets of their own: after the larger roots below
+  // nothing was left to find a file there with. The last is for iCloud Drive's uploads, which
+  // cloudd opens by id.
+  for (const char* r : {"/private/var/tmp", "/private/tmp",
+                        "/private/var/mobile/Library/Application Support/CloudDocs/session"}) {
+    int budget = 2048;
+    if (try_root(r, 0, &budget, nullptr, 0)) return true;
+  }
+
+  // Then all of those places, with the full original 4096-entry budget.
   int budget = 4096;  // entries looked at, so that a miss is not a stall
   for (const char* r : kRoots) {
     if (try_root(r, 0, &budget, completed, n_completed)) return true;

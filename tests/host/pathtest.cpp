@@ -1166,6 +1166,53 @@ int main() {
     }
   }
 
+  // "/.vol/FSID/OBJID[/NAME...]" (XNU CONFIG_VOLFS): the name of the object takes its place.
+  path::g_path_of_id = [](int32_t fsid, uint64_t ino, char* out, size_t cap) {
+    const char* name = fsid != 5 ? nullptr : ino == 2 ? "/" : ino == 7 ? "/dir" : ino == 8 ? "/dir/file" : ino == 9 ? "/link" : ino == 10 ? "/.vol/5/10" : nullptr;
+    // The kernel checks a name it kept, which can look like an id itself.
+    char real[path::kMax];
+    if (name && path::resolve_real(name, false, real)) return false;
+    if (!name || strlen(name) >= cap) return false;
+    strcpy(out, name);
+    return true;
+  };
+  at("/dir/file", want);
+  expect("/.vol/5/8", 0, want);
+  expect("/.vol/5/7/file", 0, want);
+  expect("/.vol/5//7//file", 0, want);
+  expect("/.vol/5/7/../dir/file", 0, want);
+  expect("/.vol/5/2/dir/file", 0, want);
+  expect("/.vol/5/9/file", 0, want);
+  expect("/.nofollow/.vol/5/8", 0, want);
+  expect("/.nofollow/.vol/5/9/file", darwin::ELOOP_);
+  expect("/.vol/5/8/..", darwin::ENOTDIR_);
+  at("/link", want);
+  expect("/.vol/5/9", 0, want, false);
+  at("/dir/absent", want);
+  expect("/.vol/5/7/absent", 0, want);  // the host call reports it
+  snprintf(want, sizeof want, "%s/", root);
+  expect("/.vol/5/2", 0, want);
+  expect("/.vol/5/@", 0, want);
+  // Any other path that begins so is looked up as it is, in a folder ".vol" if there is one.
+  at("/.vol", want); mkdir(want, 0755);
+  expect("/.vol", 0, want);
+  expect("/.vol/", 0, want);
+  for (const char* bad : {"/.vol/5/6", "/.vol/6/8", "/.vol/5", "/.vol/5/", "/.vol/abc", "/.vol/5/8x", "/.vol/5/x", "/.vol/5/@/dir",
+                          "/.vol/-5/8", "/.vol/ 5/8", "/.vol/+5/8", "/.vol/5/-8", "/.vol/0/8", "/.vol/4294967301/8",
+                          "/.vol/18446744073709551621/8", "/.vol/5/18446744073709551624"}) {
+    char found[path::kMax];
+    if (path::resolve(bad, true, found) == 0 && access(found, F_OK) == 0) {
+      fprintf(stderr, "FAIL %s names %s\n", bad, found);
+      ++failures;
+    }
+  }
+  at("/.vol/5", p); mkdir(p, 0755);
+  at("/.vol/5/10", want);
+  expect("/.vol/5/10", 0, want);
+  rmdir(p);
+  at("/.vol", p); rmdir(p);
+  expect(("/.vol/5/7/" + std::string(path::kMax - 12, 'x')).c_str(), darwin::ENAMETOOLONG_);
+
   // Clean up.
   at("/dir/file", p); unlink(p);
   at("/dir/sub", p); rmdir(p);

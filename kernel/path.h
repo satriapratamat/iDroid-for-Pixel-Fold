@@ -102,6 +102,19 @@ inline bool has_nofollow_prefix(const char* guest) {
   return guest && strncmp(guest, "/.nofollow/", 11) == 0;
 }
 
+// The firmlink of a Mac (/Users, /usr/local) a guest path is or is below, or nullptr.
+const char* firmlink_root(const char* guest);
+// A firmlink by its name on the Data volume (/System/Volumes/Data/Users). tools/fwprep lays a
+// link there to the same path outside it (macFirmlinkRoots): no link to the guest but the
+// folder itself, which every lookup passes through, its last component's included.
+inline constexpr char kMacData[] = "/System/Volumes/Data";
+inline bool is_data_firmlink(const char* guest) {
+  constexpr size_t n = sizeof kMacData - 1;
+  if (!darwin::g_macos_ssv || strncmp(guest, kMacData, n) != 0) return false;
+  const char* root = firmlink_root(guest + n);
+  return root && !strcmp(root, guest + n);
+}
+
 void set_root(const char* host_root);
 const char* root();
 size_t root_len();
@@ -152,14 +165,28 @@ void thread_cwd_clear();
 // In a child just forked: the forking thread's own directory becomes the process's.
 void fork_child();
 
-// Resolves a guest path (relative to cwd or dirfd_guest_path if not null) to a host path.
+// Reads "/.vol/FSID/OBJID[/NAME...]"; `rest` is what follows the id. False for another path.
+bool volfs_name(const char* guest, int32_t* fsid, uint64_t* ino, const char** rest);
+
+// The real name of a file by volume and inode, for /.vol/FSID/OBJID paths (the kernel sets
+// it; without it such a path names nothing).
+extern bool (*g_path_of_id)(int32_t fsid, uint64_t ino, char* out, size_t cap);
+
+// A real name as seen from the process's root: under a chroot(2) this strips the root
+// in front, and false for a name outside it. The fork has no chroot(2) (upstream #5782
+// not ported), so a real name needs no change and this is always true.
+bool to_process_name(char* real);
+
+// Resolves a guest path (relative to cwd or dirfd_guest_path if not null, both real names)
+// to a host path. guest_out receives the real name.
 // follow_last: resolve a symbolic link in the last component. Returns 0 or a Darwin
 // errno (ELOOP, ENAMETOOLONG). A missing component is not an error here: the host call
 // on the result reports it. A path that begins "/.nofollow/" loses that prefix and forbids
 // traversing any symbolic link (ELOOP for intermediate links, and for the last component
 // when follow_last is true), matching XNU's lookup_check_for_resolve_prefix / CN_NOFOLLOW_ANY.
 // no_link_anywhere, when true, applies the same restriction for explicit flags such as
-// FSOPT_NOFOLLOW_ANY.
+// FSOPT_NOFOLLOW_ANY. A path that begins "/.vol/FSID/OBJID" names that object, as XNU's namei
+// reads it (CONFIG_VOLFS); an id that names nothing in the process's root is left as it is.
 int resolve(const char* guest, bool follow_last, char* host_out, char* guest_out = nullptr,
             const char* base_guest = nullptr, bool no_link_anywhere = false);
 // Like resolve(), and also gives the final component's lstat metadata, where the walk took

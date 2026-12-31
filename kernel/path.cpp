@@ -308,9 +308,71 @@ static bool direct_lookup(const char* path, size_t n, bool follow_last, char* ho
 #endif
 }
 
+const char* firmlink_root(const char* guest) {
+  // The same names as macFirmlinkRoots in tools/fwprep/macos.go. Whole components only.
+  for (const char* root : {
+           "/Users",
+           "/private",
+           "/Applications",
+           "/Library",
+           "/opt",
+           "/AppleInternal",
+           "/cores",
+           "/pkg",
+           "/System/Library/Caches",
+           "/System/Library/Assets",
+           "/System/Library/PreinstalledAssets",
+           "/System/Library/AssetsV2",
+           "/System/Library/PreinstalledAssetsV2",
+           "/System/Library/CoreServices/CoreTypes.bundle/Contents/Library",
+           "/System/Library/Speech",
+           "/usr/local",
+           "/usr/libexec/cups",
+           "/usr/share/snmp",
+       }) {
+    if (guest[0] != '/' || guest[1] != root[1]) continue;
+    const size_t len = strlen(root);
+    if (!strncmp(guest, root, len) && (!guest[len] || guest[len] == '/')) return root;
+  }
+  return nullptr;
+}
+
+bool (*g_path_of_id)(int32_t, uint64_t, char*, size_t) = nullptr;
+
+// XNU takes no volume 0 and none above INT_MAX.
+bool volfs_name(const char* guest, int32_t* fsid, uint64_t* ino, const char** rest) {
+  static constexpr char kVol[] = "/.vol/";
+  if (strncmp(guest, kVol, sizeof kVol - 1)) return false;
+  const char* s = guest + sizeof kVol - 1;
+  auto number = [&s](uint64_t max, uint64_t* out) {
+    const char* const first = s;
+    for (*out = 0; *s >= '0' && *s <= '9'; ++s) {
+      const uint64_t digit = static_cast<uint64_t>(*s - '0');
+      if (*out > (max - digit) / 10) return false;
+      *out = *out * 10 + digit;
+    }
+    return s != first;
+  };
+  uint64_t volume;
+  if (!number(INT32_MAX, &volume) || !volume || *s != '/') return false;
+  while (*s == '/') ++s;
+  if (s[0] == '@' && !s[1]) {  // the volume's root
+    *ino = 2;
+    ++s;
+  } else if (!number(UINT64_MAX, ino) || (*s && *s != '/')) {
+    return false;
+  }
+  *fsid = static_cast<int32_t>(volume);
+  *rest = s;
+  return true;
+}
+
+// Without a chroot the process's root is the guest's root, so a real name needs no change.
+bool to_process_name(char* /*real*/) { return true; }
+
 static int resolve_impl(const char* guest, bool follow_last, char* host_out, char* guest_out,
                         const char* base, bool no_link_anywhere,
-                        struct stat* st_out, bool* have_st) {
+                        struct stat* st_out, bool* have_st, bool by_id = true) {
   if (have_st) *have_st = false;
   if (!guest) return darwin::EFAULT_;
   // pending: the rest of the path still to walk; out: the resolved guest prefix.
@@ -338,6 +400,19 @@ static int resolve_impl(const char* guest, bool follow_last, char* host_out, cha
     memmove(pending + 1, pending + sizeof kNoFollow - 1, plen - (sizeof kNoFollow - 1) + 1);
     pending[0] = '/';
     prefixed = true;
+  }
+  // As in XNU, the object's name takes the place of its id and is looked up like any other,
+  // and the path is looked up as it is where the id names nothing in the process's root.
+  // A real name (resolve_real) is never an id: g_path_of_id checks the names it finds that way.
+  int32_t fsid;
+  uint64_t ino;
+  const char* rest;
+  if (by_id && volfs_name(pending, &fsid, &ino, &rest) && g_path_of_id && g_path_of_id(fsid, ino, tmp, sizeof tmp) &&
+      to_process_name(tmp)) {
+    const size_t name = strcmp(tmp, "/") || !*rest ? strlen(tmp) : 0;
+    if (name + strlen(rest) >= kMax) return darwin::ENAMETOOLONG_;
+    memmove(pending + name, rest, strlen(rest) + 1);
+    memcpy(pending, tmp, name);
   }
   size_t olen;
   if (guest[0] == '/') {
@@ -544,9 +619,11 @@ int resolve(const char* guest, bool follow_last, char* host_out, char* guest_out
                       nullptr, nullptr);
 }
 
-// resolve_real(): without a chroot this is resolve() — see path.h.
+// resolve_real(): without a chroot this is resolve() — see path.h. A real name is never an
+// id, so a /.vol/FSID/OBJID path is not expanded here.
 int resolve_real(const char* real, bool follow_last, char* host_out, char* guest_out) {
-  return resolve(real, follow_last, host_out, guest_out);
+  return resolve_impl(real, follow_last, host_out, guest_out, nullptr, false, nullptr, nullptr,
+                      false);
 }
 
 int resolve_stat(const char* guest, bool follow_last, char* host_out, struct stat* st_out,
