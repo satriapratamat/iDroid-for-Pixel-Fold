@@ -7289,7 +7289,10 @@ bool serve(Kobj kind, const Request& rq, ReplySpec& out) {
       std::vector<int> sib = children_in(parent, plane_bit(plane));
       size_t k = 0;
       while (k < sib.size() && sib[k] != node) ++k;
-      char loc[16];
+      // A size_t prints at most 20 digits plus the NUL: 16 was short enough for GCC's
+      // -Wformat-overflow to error under -Werror (the index is tiny in practice, but
+      // the buffer has to fit the type's widest value).
+      char loc[32];
       snprintf(loc, sizeof loc, "%zu", k + 1);
       out.cstr(loc, strlen(loc) + 1);
       return true;
