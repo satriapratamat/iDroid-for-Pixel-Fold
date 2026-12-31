@@ -489,7 +489,8 @@ func buildRegistryWithIdentity(dt *dtNode, camera bool, devID *deviceIdentity) *
 	if watch {
 		deviceFills, deviceAdded = watchFills, watchAdded
 	}
-	if strings.HasPrefix(cstr(m), "iPad") {
+	pad := strings.HasPrefix(cstr(m), "iPad")
+	if pad {
 		deviceFills, deviceAdded = padFills, doubleScaleAdded()
 	}
 	homeView := cstr(m) == "HomeAccessory17,1"
@@ -725,12 +726,13 @@ func buildRegistryWithIdentity(dt *dtNode, camera bool, devID *deviceIdentity) *
 	// job and the telephony stack answers as on a Wi-Fi-only device, instead of waiting
 	// for a baseband that never boots.
 	drop(tree, "baseband")
-	// No DisplayPort pipe on Apple TV or an iPhone Duo (dispext0): nothing is plugged in, and no
-	// framebuffer is there for it. IOMobileFramebuffer.framework counts arm-io's
-	// display-subsystem and ext-display-subsystem nodes and, in each process that asks for the
-	// main display (SpringBoard, backboardd, ...), waits until as many framebuffers are
-	// published or a timeout passes: on a Duo the pipe made the Home Screen come about 20 s later.
-	if tv || cstr(m) == duoDevice {
+	// No DisplayPort pipe on Apple TV, an iPad or an iPhone Duo (dispext0): nothing is
+	// plugged in, and no framebuffer is there for it. IOMobileFramebuffer.framework counts
+	// arm-io's display-subsystem and ext-display-subsystem nodes and, in each process that
+	// asks for the main display (SpringBoard, backboardd, ...), waits until as many
+	// framebuffers are published or a timeout passes: on a Duo the pipe made the Home
+	// Screen come about 20 s later, on iPad backboardd and SpringBoard each wait 30 s.
+	if tv || pad || cstr(m) == duoDevice {
 		drop(tree, "dispext0")
 	}
 	disp0 := find(tree, "disp0")
@@ -1248,7 +1250,7 @@ const watchRegistryVersion = "3.9\n"
 const macRegistryVersion = "mac-13\n"
 
 // And of an iPad's tree.
-const padRegistryVersion = "pad-12\n"
+const padRegistryVersion = "pad-13\n"
 
 // And of an iPhone Duo's.
 const duoRegistryVersion = "duo-6\n"
