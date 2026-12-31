@@ -1513,7 +1513,12 @@ void reset_and_map_shared_cache(const char* guest_dir) {
     for (int i = 0; i < g_nro_ranges; ++i) kept[nkept++] = g_ro_ranges[i];
     for (int m = 0; m < g_nwr_maps; ++m) {
       const WrMap& wm = g_wr_maps[m];
-      data_kept[m] = vm::cache_data_plain(m) &&
+      // A writable map that is also executable is not kept: the keep below drops PROT_EXEC,
+      // and the next exec's dyld faults on its first jump into it (SIGSEGV code 2, pc == fault).
+      // A cache can carry such a segment — the Duo's does, the iPhone's does not — so the keep
+      // is data-only here; an executable map is remapped fresh below with its initial
+      // protection plus write, as the first mapping did.
+      data_kept[m] = !(wm.init_prot & 4) && vm::cache_data_plain(m) &&
                      mprotect(reinterpret_cast<void*>(wm.addr), wm.size, PROT_READ | PROT_WRITE) == 0 &&
                      madvise(reinterpret_cast<void*>(wm.addr), wm.size, MADV_DONTNEED) == 0;
       if (data_kept[m]) kept[nkept++] = {wm.addr, wm.addr + wm.size};
