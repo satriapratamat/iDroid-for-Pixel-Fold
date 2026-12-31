@@ -234,7 +234,7 @@ class HostWrapperTest(unittest.TestCase):
                     passed = output == "done" and status == 0
                     self.assertEqual(res.returncode, 0 if passed else 1, res.stdout)
                     self.assertEqual(res.stdout.strip(),
-                                     "ok      foundation" if passed else "FAILED  foundation")
+                                     "ok      foundation" if passed else "FAILED  foundation\n" + output)
 
     def test_host_execution_order_and_success(self):
         root, log_path = self.make_workspace()
