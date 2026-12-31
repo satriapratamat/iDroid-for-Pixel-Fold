@@ -9,7 +9,17 @@
 namespace idroid::vm {
 
 inline constexpr uint64_t kPage = 0x4000;
-inline constexpr uint64_t kGuestLo = 0x100000000ull;    // 4 GiB: end of __PAGEZERO
+inline constexpr uint64_t kGuestLo = 0x100000000ull;    // 4 GiB: normal __PAGEZERO and allocator base
+// The low range below kGuestLo is not reserved in the fork: Mac guests keep the 4 GiB
+// floor, so the reservation is always kGuestLo and the floor belongs to the current
+// image. set_pagezero() records a smaller guard for the host test; nothing in the
+// kernel calls it yet, and a future low range only needs reserve_all()/reset_low()
+// filled in (see the reset_low() stub in vm.cpp).
+inline uint64_t g_reserved_lo = kGuestLo;
+inline uint64_t g_guest_lo = kGuestLo;
+inline uint64_t reserved_lo() { return g_reserved_lo; }
+inline uint64_t guest_lo() { return g_guest_lo; }
+void set_pagezero(uint64_t size);
 // WebKit needs a contiguous 32 GiB mmap for Gigacage on iOS, and a 128 GiB mmap
 // (trimmed to a 64 GiB-aligned 64 GiB region) on macOS. The fixed 34–50 GiB
 // reservation splits the address space below the commpages.
@@ -46,10 +56,10 @@ inline bool heap_fits_range(uint64_t len, uint64_t align) {
 
 inline uint64_t round_up(uint64_t v) { return (v + kPage - 1) & ~(kPage - 1); }
 inline uint64_t round_down(uint64_t v) { return v & ~(kPage - 1); }
-inline bool in_guest(uint64_t a) { return a >= kGuestLo && a < guest_hi(); }
+inline bool in_guest(uint64_t a) { return a >= guest_lo() && a < guest_hi(); }
 inline bool range_in_guest(uint64_t a, uint64_t len) {
   uint64_t hi = guest_hi();
-  return a >= kGuestLo && a <= hi && len <= hi - a;
+  return a >= guest_lo() && a <= hi && len <= hi - a;
 }
 
 // Validates BSD mprotect(addr, len) bounds against guest 16 KiB page granularity: XNU

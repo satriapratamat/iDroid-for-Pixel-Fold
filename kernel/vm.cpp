@@ -219,14 +219,19 @@ void clear_outside_nesting(uint64_t lo, uint64_t hi) {
 }
 
 // Upstream #5967's reset_low() restores untracked protection changes in the low range
-// below kGuestLo on a cache-preserving exec. The fork has no such range: the guest
-// starts at kGuestLo (4 GiB, end of __PAGEZERO), nothing is mapped below it and there
-// is no set_pagezero/guest_lo, so upstream's early return always holds here. The
-// definition was dropped by the #5967 merge (its context diverged); the calls stay, so
-// a future low range only needs this body filled in.
+// below kGuestLo on a cache-preserving exec. The fork reserves no such range: the guest
+// starts at kGuestLo (4 GiB, end of __PAGEZERO), nothing is mapped below it and
+// reserved_lo() is kGuestLo, so upstream's early return always holds here.
+// set_pagezero()/guest_lo() exist for the host test; the calls stay, so a future low
+// range only needs this body and reserve_all() filled in.
 void reset_low() {}
 
 }  // namespace
+
+void set_pagezero(uint64_t size) {
+  if (size && size < kGuestLo && size == round_down(size))
+    g_guest_lo = size < reserved_lo() ? reserved_lo() : size;
+}
 
 void reserve_all() {
   void* r = MAP_FAILED;

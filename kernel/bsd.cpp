@@ -1678,7 +1678,18 @@ Sys do_mmap(const uint64_t* a) {
   if (len == 0) return Sys::fail(d::EINVAL_);
   bool anon = flags & d::MAP_ANON_;
   if (flags & d::MAP_FIXED_) {
-    if ((addr & (vm::kPage - 1)) || !vm::range_in_guest(addr, len)) return Sys::fail(d::EINVAL_);
+    if (addr & (vm::kPage - 1)) return Sys::fail(d::EINVAL_);
+    // Check the guest offset before anonymous mappings discard it. An invalid
+    // request must never reach MAP_FIXED and replace a live page.
+    constexpr int sharing = d::MAP_PRIVATE_ | d::MAP_SHARED_;
+    if (anon && (off < 0 || (off & (vm::kPage - 1)) || !(flags & sharing) || (flags & d::MAP_JIT_)))
+      return Sys::fail(d::EINVAL_);
+    // XNU reports ENOMEM for an otherwise valid anonymous fixed mapping
+    // below the map minimum. Never pass such an address to the host.
+    constexpr int ordinary = d::MAP_FIXED_ | d::MAP_ANON_ | d::MAP_NORESERVE_ | d::MAP_UNIX03_ | sharing;
+    if (addr < vm::guest_lo() && anon && !(flags & ~ordinary) && len <= UINT64_MAX - addr)
+      return Sys::fail(d::ENOMEM_);
+    if (!vm::range_in_guest(addr, len)) return Sys::fail(d::EINVAL_);
     vm::note_ro_cache_write(addr, len);
   } else if (!(addr && !(addr & (vm::kPage - 1)) && vm::claim_if_free(addr, len))) {
     bool heap = anon && vm::is_heap_tag(static_cast<uint32_t>(fd) >> 24);
