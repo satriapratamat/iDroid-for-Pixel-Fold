@@ -312,6 +312,20 @@ final class PanelView extends SurfaceView implements SurfaceHolder.Callback, Pan
     private Bitmap fillBitmap;
     private int fillWidth, fillHeight;
     private boolean fillSourceTried;
+    // A Duo's letterbox bars, filled with a blurred copy of the live frame (drawFill):
+    // the panel link's copied frames, one about a second, downscaled to ~64 px across
+    // and drawn back up — the same blur idiom as the wallpaper fill, but of what the
+    // screen shows now. snapshotBitmap is guarded by lock; it is tiny (~64x114, ~29 KiB),
+    // so dropping the reference is enough and it is never recycled. snapshotArmed is
+    // volatile: the tick arms it on the main thread, onFrame clears it on the link's.
+    // The wallpaper blur stays as the fallback until the first snapshot lands.
+    private Bitmap snapshotBitmap;
+    private volatile boolean snapshotArmed;
+    private volatile PanelLink snapshotLink;
+    private boolean snapshotTickPosted;  // main thread
+    private long snapshotLastRequestMs;  // main thread
+    private static final long SNAPSHOT_MS = 1000;
+    private static final int SNAPSHOT_W = 64;
     private Bitmap cursorBitmap;  // guarded by lock (CPU fallback)
     private byte[] cursorRgba;    // guarded by lock
     private int cursorImgW, cursorImgH;  // guarded by lock
@@ -486,6 +500,8 @@ final class PanelView extends SurfaceView implements SurfaceHolder.Callback, Pan
     @Override
     protected void onDetachedFromWindow() {
         removeCallbacks(visionCheck);
+        removeCallbacks(snapshotTick);
+        disarmSnapshot();
         dismissVisionHint();
         if (remote != null) cancelTvRemote(true);
         cancelContacts(SystemClock.uptimeMillis() * 1000000L, true);
@@ -848,6 +864,7 @@ final class PanelView extends SurfaceView implements SurfaceHolder.Callback, Pan
         }
         draw();
         keepMoving();
+        maybeStartSnapshotTick();
     }
 
     @Override
@@ -905,6 +922,8 @@ final class PanelView extends SurfaceView implements SurfaceHolder.Callback, Pan
     @Override
     public void surfaceDestroyed(SurfaceHolder holder) {
         endFling();
+        removeCallbacks(snapshotTick);
+        disarmSnapshot();
         if (ticking) {
             ticking = false;
             Choreographer.getInstance().removeFrameCallback(tick);
@@ -995,6 +1014,8 @@ final class PanelView extends SurfaceView implements SurfaceHolder.Callback, Pan
         if (enabled == displayFill) return;
         cancelTouches();
         displayFill = enabled;
+        if (enabled) disarmSnapshot();  // no bars while the picture fills edge-to-edge
+        else maybeStartSnapshotTick();
         syncRotation();
     }
 
@@ -1107,8 +1128,10 @@ final class PanelView extends SurfaceView implements SurfaceHolder.Callback, Pan
             // Readers must see the transform and its fitted rectangle together.
             // Compare the Duo's panel by value, not by reference: DuoDisplay.shown()
             // allocates a new int[] on every call.
-            if (panel == null || duoPanel == null || panel[0] != duoPanel[0] || panel[1] != duoPanel[1])
+            if (panel == null || duoPanel == null || panel[0] != duoPanel[0] || panel[1] != duoPanel[1]) {
                 otherPanelSince = 0;
+                snapshotBitmap = null;  // the other panel's backdrop: the wallpaper covers it until the next snapshot
+            }
             duoPanel = panel;
             quarterTurns = q;
             toldTurns = deviceTurns;
@@ -1386,16 +1409,20 @@ final class PanelView extends SurfaceView implements SurfaceHolder.Callback, Pan
     }
 
     /**
-     * Fills the whole canvas with the host Android wallpaper, blurred, where a Duo's
-     * picture letterboxes (draw, lock held): the bars top and bottom show wallpaper
-     * instead of black. It is the host's wallpaper, not iOS's, and that is a limit
-     * of what the Android side can read: iOS's current wallpaper is a PosterBoard
-     * poster whose snapshot is an ASTC texture in the Data volume
-     * (PosterCache: PRBPosterExtensionDataStore/.../Composite.atx), which this app
-     * has no decoder for, and the picture iOS draws is never copied to Java — the
+     * Fills the whole canvas, blurred, where a Duo's picture letterboxes (draw, lock
+     * held): the bars top and bottom show a blurred copy of the live frame where one
+     * has landed (takeSnapshot), else the host Android wallpaper, instead of black.
+     * The live copy is of what the screen shows now; the wallpaper is the fallback
+     * until the first snapshot, and where the host cannot give one as a bitmap. The
+     * wallpaper is the host's, not iOS's, and that is a limit of what the Android side
+     * can read: iOS's current wallpaper is a PosterBoard poster whose snapshot is an
+     * ASTC texture in the Data volume (PosterCache: PRBPosterExtensionDataStore/.../Composite.atx),
+     * which this app has no decoder for, and the picture iOS draws is never copied to Java — the
      * GPU's layer carries its buffers straight to SurfaceFlinger (app/jni/display.c:
      * "Nothing is copied: not into this process, not into a bitmap"), so a blurred
-     * copy of the live frame cannot be made here either. The host wallpaper is the
+     * copy of the live frame cannot be made here either: the snapshots come from the
+     * panel link's copied frames instead (PanelLink.pictures), one about a second,
+     * which the kernel already makes for clients that ask. The host wallpaper is the
      * one wallpaper bitmap WallpaperManager can hand over, and it is blurred (down
      * to ~64 px across, drawn back up with the filtered paint) so the seam where
      * it meets the iOS picture reads as a soft backdrop, not a second wallpaper.
@@ -1412,6 +1439,12 @@ final class PanelView extends SurfaceView implements SurfaceHolder.Callback, Pan
                         && screen.right >= layoutWidth && screen.bottom >= layoutHeight)) return false;
         int w = c.getWidth(), h = c.getHeight();
         if (w <= 0 || h <= 0) return false;
+        // The live frame's blurred copy first: what the screen shows now. The
+        // wallpaper below stays as the fallback until the first snapshot lands.
+        if (snapshotBitmap != null) {
+            c.drawBitmap(snapshotBitmap, null, new RectF(0, 0, w, h), bitmapPaint);
+            return true;
+        }
         if (fillSource == null && !fillSourceTried) {
             fillSourceTried = true;
             fillSource = loadWallpaperBitmap();
@@ -1876,6 +1909,7 @@ final class PanelView extends SurfaceView implements SurfaceHolder.Callback, Pan
         // A Mac's or a TV's first frame says that its system is up (up()), and may come once
         // the animation is still: fade it now, not at readyAtLatest.
         keepMoving();
+        maybeStartSnapshotTick();
     }
 
     /** Keeps the picture moving while an animation tells its story or fades, or may soon start. */
@@ -2063,8 +2097,114 @@ final class PanelView extends SurfaceView implements SurfaceHolder.Callback, Pan
         return true;
     }
 
+    /**
+     * A snapshot for the Duo's blurred backdrop (onFrame, link's thread): the frame
+     * downscaled to ~64 px across — the same blur idiom as the wallpaper fill —
+     * stored for drawFill, then the link is told to stop sending pictures again
+     * (IDNP). Only this screen's picture: the other panel's is dropped and the
+     * snapshot stays armed for the next one. A frame arrives only on a picture
+     * change, so on a still screen the backdrop waits for the next change; the
+     * wallpaper fill covers it meanwhile. The snapshot is a new bitmap each time
+     * (the old one is dropped, never mutated), so storing it needs only lock, not
+     * drawLock — draw() sees the old or the new one, both valid.
+     */
+    private void takeSnapshot(int width, int height, ByteBuffer pixels) {
+        int[] p;
+        synchronized (lock) {
+            p = duoPanel;
+        }
+        if (p != null && (p[0] != width || p[1] != height)) return;
+        if (width <= 0 || height <= 0 || !pixels.hasArray()) return;
+        Bitmap taken = sampleSnapshot(width, height, pixels);
+        if (taken == null) return;
+        synchronized (lock) {
+            snapshotBitmap = taken;
+            surfaceCleared = false;  // the canvas has a new backdrop to draw
+        }
+        PanelLink target = snapshotLink;
+        snapshotArmed = false;
+        snapshotLink = null;
+        if (target != null) target.pictures(false);
+        draw();
+    }
+
+    /** The frame sampled down to ~64 px across, RGBA, or null. No full bitmap is made. */
+    private Bitmap sampleSnapshot(int width, int height, ByteBuffer pixels) {
+        int sw = SNAPSHOT_W;
+        int sh = Math.max(16, Math.min(128, Math.round(SNAPSHOT_W * (float) height / width)));
+        byte[] small = new byte[sw * sh * 4];
+        byte[] src = pixels.array();
+        int off = pixels.arrayOffset();
+        for (int y = 0; y < sh; ++y) {
+            int sy = y * height / sh;
+            for (int x = 0; x < sw; ++x) {
+                int sx = x * width / sw;
+                int si = off + (sy * width + sx) * 4;
+                int di = (y * sw + x) * 4;
+                small[di] = src[si];
+                small[di + 1] = src[si + 1];
+                small[di + 2] = src[si + 2];
+                small[di + 3] = src[si + 3];
+            }
+        }
+        Bitmap b;
+        try {
+            b = Bitmap.createBitmap(sw, sh, Bitmap.Config.ARGB_8888);
+        } catch (OutOfMemoryError ignored) {
+            return null;
+        }
+        b.copyPixelsFromBuffer(ByteBuffer.wrap(small));
+        return b;
+    }
+
+    /** One snapshot about a second for the Duo's blurred backdrop (main thread). */
+    private final Runnable snapshotTick = () -> {
+        snapshotTickPosted = false;
+        if (!duo || displayFill || failed) {
+            disarmSnapshot();
+            return;
+        }
+        long now = SystemClock.uptimeMillis();
+        if (!snapshotArmed && now - snapshotLastRequestMs >= SNAPSHOT_MS
+                && DisplayLink.onScreen(this)) {
+            PanelLink target = link;
+            if (target != null) {
+                snapshotLink = target;
+                snapshotArmed = true;
+                snapshotLastRequestMs = now;
+                target.pictures(true);
+            }
+        }
+        // Keep going only while the layer shows: onLayerShown restarts it when it
+        // comes back, and refreshDisplayFill when Fill is turned off again.
+        if (DisplayLink.onScreen(this)) maybeStartSnapshotTick();
+    };
+
+    /** Start the snapshot tick, if the Duo may letterbox and it is not already going. */
+    private void maybeStartSnapshotTick() {
+        if (!duo || displayFill || snapshotTickPosted) return;
+        snapshotTickPosted = true;
+        postDelayed(snapshotTick, SNAPSHOT_MS);
+    }
+
+    /** Stop taking snapshots: opt the link back out of the GPU host's pictures. */
+    private void disarmSnapshot() {
+        PanelLink target = snapshotLink;
+        snapshotArmed = false;
+        snapshotLink = null;
+        if (target != null) target.pictures(false);
+    }
+
     @Override
     public boolean onFrame(int width, int height, ByteBuffer pixels) {
+        // A snapshot for the Duo's blurred backdrop: while one is armed, the frame
+        // is sampled down and dropped, never shown as the panel (the GPU's layer
+        // shows that). Any other frame while armed is of the other panel or
+        // unsampled: drop it too, and stay armed for the next one.
+        if (snapshotArmed) {
+            takeSnapshot(width, height, pixels);
+            return false;
+        }
         if (skipLinkFrame()) return false;
         boolean resized = false;
         // Keep a bitmap immutable until the canvas that references it is posted.
@@ -2363,6 +2503,9 @@ final class PanelView extends SurfaceView implements SurfaceHolder.Callback, Pan
         }
         // Keep the last guest level across brief panel reconnects; a fresh IDPW updates it.
         // Clearing to -1 here forced Settings prefs / window back to a stale KEY mid-boot.
+        // Every (re)connect starts opted out of the pictures (readLoop's handshake),
+        // so a snapshot armed against the last one is stale either way.
+        disarmSnapshot();
         if (previous != null) removeCallbacks(previous);
         if (isConnected) {
             int q;
