@@ -26,6 +26,7 @@ public class PanelFrames {
  long linkBaseline, layerFramesAtBoot;
  final Object vision=new Object(), remote=null;
  boolean connected, visionSceneStarted, bootShown, failed, ready, mac, homeView;
+ volatile boolean snapshotArmed; // Duo backdrop: never armed in this fixture
  long connectedAt, readyAtLatest, splashStart, splashFade;
  static final long SPLASH_FADE_MS=500;
  int requestedHz; String status,statusDetail; float alpha;
@@ -67,6 +68,8 @@ public class PanelFrames {
  void layoutScreen(int w,int h){}
  void draw(){synchronized(drawLock) {alpha=shown(0);}}
  boolean keptAside(int w,int h,ByteBuffer p){return false;}  // PanelView's: an iPhone Duo's other panel
+ void takeSnapshot(int w,int h,ByteBuffer p){} // Duo backdrop: never armed in this fixture
+ void maybeStartSnapshotTick(){} // Duo backdrop: posts a tick this fixture never runs
  void keepMoving(){} // A completed boot has no animation to schedule another redraw.
  void syncColorTransform(){}
  __METHODS__
