@@ -1568,6 +1568,49 @@ void reset_and_map_shared_cache(const char* guest_dir) {
          g_nro_ranges, remapped, g_nwr_maps);
     return;
   }
+  // Diagnostic: log which arm64e_x1 mapping covers the faulting fsck pc (0x1d0248020)
+  // once per boot so we can exempt only that segment instead of disabling the keep for
+  // all of Duo.
+  static bool duo_pc_logged = false;
+  if (!duo_pc_logged && g_cache_name == kCacheNameX1 && g_cache_ready) {
+    duo_pc_logged = true;
+    constexpr uint64_t kFaultPc = 0x1d0248020ull;
+    bool hit = false;
+    for (int i = 0; i < g_nro_ranges; ++i) {
+      const vm::Range& r = g_ro_ranges[i];
+      if (kFaultPc >= r.lo && kFaultPc < r.hi) {
+        logf("ikernel: Duo x1 fault pc %#llx in RO range [%d] %#llx..%#llx",
+             (unsigned long long)kFaultPc, i, (unsigned long long)r.lo, (unsigned long long)r.hi);
+        hit = true;
+      }
+    }
+    for (int m = 0; m < g_nwr_maps; ++m) {
+      const WrMap& wm = g_wr_maps[m];
+      if (kFaultPc >= wm.addr && kFaultPc < wm.addr + wm.size) {
+        memobj::Region cur{};
+        // region() answers the first region ending above the address, not necessarily
+        // the one containing it — a wr map whose address is currently unmapped would
+        // otherwise report its neighbour's protection.
+        const bool have = memobj::region(wm.addr, &cur) && cur.lo <= wm.addr && wm.addr < cur.hi;
+        logf("ikernel: Duo x1 fault pc %#llx in WR map [%d] %#llx+%#llx init_prot=%u file=%d cur_prot=%#x",
+             (unsigned long long)kFaultPc, m, (unsigned long long)wm.addr,
+             (unsigned long long)wm.size, wm.init_prot, wm.file_idx, have ? cur.prot : 0u);
+        hit = true;
+      }
+    }
+    for (int i = 0; i < g_nexec_maps; ++i) {
+      const vm::Range& r = g_exec_maps[i];
+      if (kFaultPc >= r.lo && kFaultPc < r.hi) {
+        logf("ikernel: Duo x1 fault pc %#llx in EXEC map [%d] %#llx..%#llx",
+             (unsigned long long)kFaultPc, i, (unsigned long long)r.lo, (unsigned long long)r.hi);
+        hit = true;
+      }
+    }
+    if (!hit)
+      logf("ikernel: Duo x1 fault pc %#llx not in %d ro / %d wr / %d exec maps (cache base %#llx)",
+           (unsigned long long)kFaultPc, g_nro_ranges, g_nwr_maps, g_nexec_maps,
+           (unsigned long long)g_cache.base);
+  }
   if (g_cache.base)
     ILOG(kLoad, "shared cache mapped anew: %s",
          !g_cache_ready ? "it cannot be kept"
