@@ -1503,8 +1503,11 @@ void reset_and_map_shared_cache(const char* guest_dir) {
   g_cc_checked.store(false, std::memory_order_relaxed);
   // One thread now: a lock another thread held at fork is no one's.
   g_pacga_lock.clear();
+  // Restore the Duo guard: reusing arm64e_x1 across exec reliably crashes /sbin/fsck (pid 2)
+  // with SIGSEGV code 2 at pc 0x1d0248020, causing launchd to restart in a bootloop.
   if (g_cache_ready && g_cache_metal == needs_metal() && g_cache_cpu_apps == needs_cpu_apps() &&
-      !vm::ro_cache_dirty() && strcmp(guest_dir, g_cache_dir) == 0) {
+      !vm::ro_cache_dirty() && strcmp(guest_dir, g_cache_dir) == 0 &&
+      g_cache_name != kCacheNameX1) {
     // The cache's data stays where it is too, unless something replaced it: only the pages
     // the last program wrote are dropped, and the file's show again.
     static vm::Range kept[kMaxRoRanges + kMaxWrMaps];
