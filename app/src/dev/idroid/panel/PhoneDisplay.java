@@ -6,6 +6,22 @@ final class PhoneDisplay {
     static final String PREFS = "phone-display", WIDTH = "points", SCALE = "scale";
     static final String PIXEL_PERFECT = "pixel-perfect", IMMERSIVE = "immersive";
     static final String FIT_FOLDABLE = "fit-foldable", DISPLAY_FILL = "display-fill";
+    /** The Duo's screen fit: fill edge-to-edge, fit with black bars, or fit with the live backdrop. */
+    static final String DISPLAY_FIT = "display-fit";
+    static final String FIT_FILL = "fill", FIT_BLANK = "blank", FIT_LIVE = "live";
+
+    /** The Duo's screen fit from its Settings choice. Migrates the old Fill switch once: on
+     *  -> fill, off -> live (the wallpaper-filled bars it showed). Unknown values fall back
+     *  to live. The iPhone 14 keeps the boolean switch; it never reads this key. */
+    static String displayFit(android.content.SharedPreferences prefs) {
+        String fit = prefs.getString(DISPLAY_FIT, null);
+        if (fit == null) {
+            fit = prefs.getBoolean(DISPLAY_FILL, false) ? FIT_FILL : FIT_LIVE;
+            prefs.edit().putString(DISPLAY_FIT, fit).apply();
+            return fit;
+        }
+        return FIT_FILL.equals(fit) || FIT_BLANK.equals(fit) ? fit : FIT_LIVE;
+    }
     static final float TALL_MAX = 5f / 2;
     // 11:10 accommodates Pixel Fold gen 1 inner (6:5 = 1.2) including a persistent gesture bar,
     // while keeping square/landscape panels rejected until the user opts in via Fit foldable screens.

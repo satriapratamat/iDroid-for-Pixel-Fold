@@ -1170,10 +1170,17 @@ public final class SettingsActivity extends Activity {
             indexSetting(R.string.phone_quality,
                     "quality render scale resolution 画质 渲染 分辨率", Page.DISPLAY,
                     R.drawable.ic_ui_home_display, indigo);
-            indexSetting(R.string.duo_display_fill,
-                    "fill screen no black bars crop left dock status bar 填满 屏幕 裁剪 "
-                            + searchTranslations(R.string.duo_display_fill_detail),
+            indexSetting(R.string.duo_display_fit,
+                    "screen fit fill blank live backdrop gradient black bars 填满 屏幕 裁剪 "
+                            + searchTranslations(R.string.duo_display_fit_detail),
                     Page.DISPLAY, R.drawable.ic_ui_home_display, indigo);
+            String fitTitle = getString(R.string.duo_display_fit);
+            for (int fitRes : new int[] {R.string.duo_display_fill, R.string.duo_display_fit_blank,
+                    R.string.duo_display_fit_live}) {
+                indexOption(getString(fitRes), Page.DISPLAY, fitTitle,
+                        "screen fit " + searchTranslations(fitRes),
+                        R.drawable.ic_ui_home_display, indigo);
+            }
         }
         indexSetting(R.string.settings_refresh,
                 "refresh hz 120hz 90hz 60hz 30hz pro motion 刷新率 高刷 卡顿 自动 限帧 "
@@ -2242,14 +2249,19 @@ public final class SettingsActivity extends Activity {
             LinearLayout screen = group(getString(R.string.phone_display));
             row(screen, getString(R.string.phone_quality), duoQualityLabel(DuoDisplay.scale(this)),
                     v -> chooseDuoScale(duoPrefs));
-            ui.switchRow(screen, getString(R.string.duo_display_fill),
-                    getString(R.string.duo_display_fill_detail),
-                    fillPrefs.getBoolean(PhoneDisplay.DISPLAY_FILL, false),
-                    (button, checked) -> {
-                        fillPrefs.edit().putBoolean(PhoneDisplay.DISPLAY_FILL, checked).apply();
-                        render();
-                    });
             ui.footer(screen, getString(R.string.display_next_boot));
+            // The Duo's screen fit: Fill screen, Fit with blank, or Fit with Live Backdrop —
+            // the same row + ui.choose shape as the Dynamic Island below. The old Fill
+            // switch migrates: on -> Fill screen, off -> Fit with Live Backdrop.
+            String fitLabel = getString(R.string.duo_display_fit);
+            String[] fitModes = {PhoneDisplay.FIT_FILL, PhoneDisplay.FIT_BLANK, PhoneDisplay.FIT_LIVE};
+            String[] fitLabels = {getString(R.string.duo_display_fill),
+                    getString(R.string.duo_display_fit_blank), getString(R.string.duo_display_fit_live)};
+            int fitNow = Math.max(0, java.util.Arrays.asList(fitModes)
+                    .indexOf(PhoneDisplay.displayFit(fillPrefs)));
+            LinearLayout fitGroup = group(null);
+            row(fitGroup, fitLabel, fitLabels[fitNow], v -> chooseDuoFit(fillPrefs));
+            ui.footer(fitGroup, getString(R.string.duo_display_fit_detail));
         }
         if (current.iphone()) {
             // The Dynamic Island and the Lock Screen are the iPhone's, 14 and Duo alike:
@@ -3309,6 +3321,18 @@ public final class SettingsActivity extends Activity {
             int scale = which == 1 ? 3 : 2;
             if (scale == now) return;
             prefs.edit().putInt(DuoDisplay.SCALE, scale).apply();
+            render();
+        });
+    }
+
+    private void chooseDuoFit(android.content.SharedPreferences prefs) {
+        String[] modes = {PhoneDisplay.FIT_FILL, PhoneDisplay.FIT_BLANK, PhoneDisplay.FIT_LIVE};
+        String[] labels = {getString(R.string.duo_display_fill),
+                getString(R.string.duo_display_fit_blank), getString(R.string.duo_display_fit_live)};
+        int now = Math.max(0, java.util.Arrays.asList(modes).indexOf(PhoneDisplay.displayFit(prefs)));
+        ui.choose(getString(R.string.duo_display_fit), labels, now, which -> {
+            if (which == now) return;
+            prefs.edit().putString(PhoneDisplay.DISPLAY_FIT, modes[which]).apply();
             render();
         });
     }

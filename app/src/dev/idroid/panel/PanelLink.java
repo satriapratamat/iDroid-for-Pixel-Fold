@@ -498,7 +498,7 @@ final class PanelLink {
      * Whether the panel link sends this client the pictures the GPU's host shows
      * itself (IDNP): with take, every picture again; without, none of them. The
      * app opts out while the GPU layer shows the panel (readLoop's connect), and
-     * opts back in only to take one snapshot for the Duo's blurred backdrop.
+     * opts back in only to take one snapshot for the Duo's live backdrop.
      */
     synchronized void pictures(boolean take) {
         if (!running || socket == null) return;

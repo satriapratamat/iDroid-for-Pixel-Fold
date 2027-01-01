@@ -10,10 +10,12 @@ import android.database.ContentObserver;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Color;
+import android.graphics.LinearGradient;
 import android.graphics.Matrix;
 import android.graphics.Paint;
 import android.graphics.Rect;
 import android.graphics.RectF;
+import android.graphics.Shader;
 import android.graphics.drawable.Drawable;
 import android.net.Uri;
 import android.os.Build;
@@ -127,12 +129,17 @@ final class PanelView extends SurfaceView implements SurfaceHolder.Callback, Pan
     private volatile float pixelScale;  // this screen's pixels for one of the panel's
     private final SharedPreferences phoneDisplayPrefs;
     private volatile boolean pixelPerfect;
-    private volatile boolean displayFill;
+    private volatile boolean displayFill;  // the picture fills edge-to-edge (Fill screen)
+    // Whether the Duo's letterbox bars show a backdrop (the live gradient or the wallpaper)
+    // rather than black: true for Fit with Live Backdrop, false for Fit with blank. The
+    // iPhone 14 never letterboxes, so its fitted picture keeps its wallpaper bars as now.
+    private volatile boolean displayBackdrop;
     private volatile boolean aboveNavigationBar;
     private boolean nativeSizeLayout;  // guarded by lock, with screen
     private final SharedPreferences.OnSharedPreferenceChangeListener phoneDisplayChanged = (prefs, key) -> {
         if (key == null || PhoneDisplay.PIXEL_PERFECT.equals(key)) refreshPixelPerfect(prefs);
-        if (key == null || PhoneDisplay.DISPLAY_FILL.equals(key)) refreshDisplayFill(prefs);
+        if (key == null || PhoneDisplay.DISPLAY_FILL.equals(key)
+                || PhoneDisplay.DISPLAY_FIT.equals(key)) refreshDisplayFill(prefs);
     };
     /**
      * On iPad and HomeView, two fingers magnify and pan the Android view.
@@ -312,15 +319,21 @@ final class PanelView extends SurfaceView implements SurfaceHolder.Callback, Pan
     private Bitmap fillBitmap;
     private int fillWidth, fillHeight;
     private boolean fillSourceTried;
-    // A Duo's letterbox bars, filled with ambient colours from the live frame (drawFill):
+    // A Duo's letterbox bars, filled with the live frame's dominant colours (drawFill):
     // the panel link's copied frames, one about a second, sampled down to ~8 px across
-    // and drawn back up zoomed to fill — just soft colour fields, no recognisable
-    // picture: the top bar reads as the sky's gradient, the bottom as the sand's.
-    // snapshotBitmap is guarded by lock; it is tiny (~8x16, ~0.5 KiB), so dropping the
-    // reference is enough and it is never recycled. snapshotArmed is volatile: the tick
-    // arms it on the main thread, onFrame clears it on the link's. The wallpaper blur
-    // stays as the fallback until the first snapshot lands.
-    private Bitmap snapshotBitmap;
+    // and reduced to the one to three colours that dominate the frame — like a music
+    // player's colours from its album art — then drawn as a vertical gradient of those
+    // solid colours, no image and no pixelation: the top bar reads as the sky, the
+    // bottom as the sand. snapshotColors is guarded by lock; it is a few ints, so
+    // dropping the reference is enough. snapshotGradient is the gradient built from
+    // them, cached per canvas size and rebuilt when the colours change. snapshotArmed
+    // is volatile: the tick arms it on the main thread, onFrame clears it on the
+    // link's. The wallpaper blur stays as the fallback until the first colours land.
+    private int[] snapshotColors;  // guarded by lock: 1-3 ARGB colours, or null
+    private Shader snapshotGradient;  // guarded by lock: the gradient of snapshotColors
+    private int[] snapshotGradientColors;  // guarded by lock: the colours it was built from
+    private int snapshotGradientW, snapshotGradientH;  // guarded by lock
+    private final Paint gradientPaint = new Paint();
     private volatile boolean snapshotArmed;
     private volatile PanelLink snapshotLink;
     private boolean snapshotTickPosted;  // main thread
@@ -1011,12 +1024,25 @@ final class PanelView extends SurfaceView implements SurfaceHolder.Callback, Pan
     }
 
     private void refreshDisplayFill(SharedPreferences prefs) {
-        boolean enabled = prefs.getBoolean(PhoneDisplay.DISPLAY_FILL, false);
-        if (enabled == displayFill) return;
+        // The Duo reads its three-way fit choice; any other device keeps the Fill switch:
+        // the two share the boolean key, and the Duo's migrated mode must not steal the
+        // iPhone 14's switch (toggling it on after a Duo migration would otherwise be
+        // ignored). Fit with blank has no backdrop to take snapshots for.
+        boolean fill, backdrop;
+        if (duo) {
+            String fit = PhoneDisplay.displayFit(prefs);
+            fill = PhoneDisplay.FIT_FILL.equals(fit);
+            backdrop = PhoneDisplay.FIT_LIVE.equals(fit);
+        } else {
+            fill = prefs.getBoolean(PhoneDisplay.DISPLAY_FILL, false);
+            backdrop = !fill;
+        }
+        if (fill == displayFill && backdrop == displayBackdrop) return;
         cancelTouches();
-        displayFill = enabled;
-        if (enabled) disarmSnapshot();  // no bars while the picture fills edge-to-edge
-        else maybeStartSnapshotTick();
+        displayFill = fill;
+        displayBackdrop = backdrop;
+        if (backdrop) maybeStartSnapshotTick();
+        else disarmSnapshot();
         syncRotation();
     }
 
@@ -1131,7 +1157,8 @@ final class PanelView extends SurfaceView implements SurfaceHolder.Callback, Pan
             // allocates a new int[] on every call.
             if (panel == null || duoPanel == null || panel[0] != duoPanel[0] || panel[1] != duoPanel[1]) {
                 otherPanelSince = 0;
-                snapshotBitmap = null;  // the other panel's backdrop: the wallpaper covers it until the next snapshot
+                snapshotColors = null;  // the other panel's backdrop: the wallpaper covers it until the next snapshot
+                snapshotGradient = null;
             }
             duoPanel = panel;
             quarterTurns = q;
@@ -1410,15 +1437,16 @@ final class PanelView extends SurfaceView implements SurfaceHolder.Callback, Pan
     }
 
     /**
-     * Fills the whole canvas, blurred, where a Duo's picture letterboxes (draw, lock
-     * held): the bars top and bottom show a blurred copy of the live frame where one
-     * has landed (takeSnapshot), else the host Android wallpaper, instead of black.
-     * The live copy is of what the screen shows now; the wallpaper is the fallback
-     * until the first snapshot, and where the host cannot give one as a bitmap. The
-     * wallpaper is the host's, not iOS's, and that is a limit of what the Android side
-     * can read: iOS's current wallpaper is a PosterBoard poster whose snapshot is an
-     * ASTC texture in the Data volume (PosterCache: PRBPosterExtensionDataStore/.../Composite.atx),
-     * which this app has no decoder for, and the picture iOS draws is never copied to Java — the
+     * Fills the whole canvas where a Duo's picture letterboxes (draw, lock held): the bars
+     * top and bottom show a gradient of the one to three colours that dominate the live
+     * frame where they have landed (takeSnapshot), else the host Android wallpaper,
+     * instead of black. The gradient is just solid colours, like a music player's
+     * colours from its album art; the wallpaper is the fallback until the first colours
+     * land, and where the host cannot give one as a bitmap. The wallpaper is the host's,
+     * not iOS's, and that is a limit of what the Android side can read: iOS's current
+     * wallpaper is a PosterBoard poster whose snapshot is an ASTC texture in the Data
+     * volume (PosterCache: PRBPosterExtensionDataStore/.../Composite.atx), which this
+     * app has no decoder for, and the picture iOS draws is never copied to Java — the
      * GPU's layer carries its buffers straight to SurfaceFlinger (app/jni/display.c:
      * "Nothing is copied: not into this process, not into a bitmap"), so a blurred
      * copy of the live frame cannot be made here either: the snapshots come from the
@@ -1430,29 +1458,40 @@ final class PanelView extends SurfaceView implements SurfaceHolder.Callback, Pan
      * Only a Duo letterboxes: any other device, or a panel that already fills its
      * host (a Xiaomi 18 Fold's inner), keeps black. No iOS GPU work is added — this
      * is one hardware-canvas blit in place of the black clear it replaces, and the
-     * blurred bitmap is cached per canvas size and redrawn only when draw() runs.
-     * A wallpaper change while the app runs is picked up only on the next canvas
-     * size change (fold/unfold, rotation); a restart always re-reads it.
+     * gradient and the blurred bitmap are cached per canvas size and redrawn only
+     * when draw() runs. A wallpaper change while the app runs is picked up only on
+     * the next canvas size change (fold/unfold, rotation); a restart always re-reads it.
+     * Fit with blank never reaches here: it draws black (draw).
      */
     private boolean drawFill(Canvas c) {  // lock held
         if (!duo || layoutWidth <= 0 || layoutHeight <= 0
                 || (screen.left <= 0 && screen.top <= 0
                         && screen.right >= layoutWidth && screen.bottom >= layoutHeight)) return false;
+        if (!displayBackdrop) return false;  // Fit with blank: plain black bars
         int w = c.getWidth(), h = c.getHeight();
         if (w <= 0 || h <= 0) return false;
-        // The live frame's ambient colours first: what the screen shows now, zoomed to
-        // fill rather than stretched — a uniform scale so the snapshot covers the canvas
-        // and the overflow is cropped, so each bar shows a magnified slice of the frame
-        // (the top bar the sky, the bottom the sand) instead of a squashed copy of the
-        // whole screen. The wallpaper below stays as the fallback until the first
-        // snapshot lands.
-        if (snapshotBitmap != null) {
-            float s = Math.max(w / (float) snapshotBitmap.getWidth(),
-                               h / (float) snapshotBitmap.getHeight());
-            float dw = snapshotBitmap.getWidth() * s, dh = snapshotBitmap.getHeight() * s;
-            c.drawBitmap(snapshotBitmap, null,
-                         new RectF((w - dw) / 2f, (h - dh) / 2f, (w + dw) / 2f, (h + dh) / 2f),
-                         bitmapPaint);
+        // The live frame's dominant colours first: a vertical gradient of the one to three
+        // colours that dominate what the screen shows now, so the top bar reads as the sky
+        // and the bottom as the sand. The wallpaper below stays as the fallback until the
+        // first colours land.
+        if (snapshotColors != null) {
+            if (snapshotColors.length == 1) {
+                c.drawColor(snapshotColors[0]);
+            } else {
+                if (snapshotGradient == null || snapshotGradientW != w || snapshotGradientH != h
+                        || !java.util.Arrays.equals(snapshotGradientColors, snapshotColors)) {
+                    float[] positions = new float[snapshotColors.length];
+                    for (int i = 0; i < positions.length; ++i)
+                        positions[i] = (float) i / (positions.length - 1);
+                    snapshotGradient = new LinearGradient(0, 0, 0, h, snapshotColors, positions,
+                            Shader.TileMode.CLAMP);
+                    gradientPaint.setShader(snapshotGradient);
+                    snapshotGradientColors = snapshotColors.clone();
+                    snapshotGradientW = w;
+                    snapshotGradientH = h;
+                }
+                c.drawRect(0, 0, w, h, gradientPaint);
+            }
             return true;
         }
         if (fillSource == null && !fillSourceTried) {
@@ -2108,15 +2147,14 @@ final class PanelView extends SurfaceView implements SurfaceHolder.Callback, Pan
     }
 
     /**
-     * A snapshot for the Duo's blurred backdrop (onFrame, link's thread): the frame
-     * downscaled to ~64 px across — the same blur idiom as the wallpaper fill —
-     * stored for drawFill, then the link is told to stop sending pictures again
-     * (IDNP). Only this screen's picture: the other panel's is dropped and the
-     * snapshot stays armed for the next one. A frame arrives only on a picture
-     * change, so on a still screen the backdrop waits for the next change; the
-     * wallpaper fill covers it meanwhile. The snapshot is a new bitmap each time
-     * (the old one is dropped, never mutated), so storing it needs only lock, not
-     * drawLock — draw() sees the old or the new one, both valid.
+     * A snapshot for the Duo's live backdrop (onFrame, link's thread): the frame
+     * reduced to its one to three dominant colours, stored for drawFill, then the
+     * link is told to stop sending pictures again (IDNP). Only this screen's picture:
+     * the other panel's is dropped and the snapshot stays armed for the next one. A
+     * frame arrives only on a picture change, so on a still screen the backdrop waits
+     * for the next change; the wallpaper fill covers it meanwhile. The colours are a
+     * new array each time (the old one is dropped, never mutated), so storing them
+     * needs only lock, not drawLock — draw() sees the old or the new ones, both valid.
      */
     private void takeSnapshot(int width, int height, ByteBuffer pixels) {
         int[] p;
@@ -2125,10 +2163,11 @@ final class PanelView extends SurfaceView implements SurfaceHolder.Callback, Pan
         }
         if (p != null && (p[0] != width || p[1] != height)) return;
         if (width <= 0 || height <= 0 || !pixels.hasArray()) return;
-        Bitmap taken = sampleSnapshot(width, height, pixels);
-        if (taken == null) return;
+        int[] colors = sampleBackdropColors(width, height, pixels);
+        if (colors == null) return;
         synchronized (lock) {
-            snapshotBitmap = taken;
+            snapshotColors = colors;
+            snapshotGradient = null;  // rebuilt for the new colours on the next draw
             surfaceCleared = false;  // the canvas has a new backdrop to draw
         }
         PanelLink target = snapshotLink;
@@ -2138,8 +2177,15 @@ final class PanelView extends SurfaceView implements SurfaceHolder.Callback, Pan
         draw();
     }
 
-    /** The frame sampled down to ~8 px across, RGBA, or null. No full bitmap is made. */
-    private Bitmap sampleSnapshot(int width, int height, ByteBuffer pixels) {
+    /** The frame's one to three dominant colours, sampled down to ~8 px across, or null.
+     *  No bitmap is made: the sample is ~128 pixels. Colours are bucketed (4 bits a
+     *  channel), scored by how often they occur and weighted towards saturated colours,
+     *  so the gradient reads like album-art colours rather than grey; a colour is kept
+     *  only when it is distinct enough from the ones already picked. The colours come
+     *  back top of the frame first, so the gradient reads as the frame does: a mostly
+     *  sand photo still shows sky on the top bar. Near-transparent
+     *  pixels are ignored, and a sample with none left keeps the previous colours. */
+    private int[] sampleBackdropColors(int width, int height, ByteBuffer pixels) {
         int sw = SNAPSHOT_W;
         int sh = Math.max(16, Math.min(128, Math.round(SNAPSHOT_W * (float) height / width)));
         byte[] small = new byte[sw * sh * 4];
@@ -2157,22 +2203,65 @@ final class PanelView extends SurfaceView implements SurfaceHolder.Callback, Pan
                 small[di + 3] = src[si + 3];
             }
         }
-        Bitmap b;
-        try {
-            b = Bitmap.createBitmap(sw, sh, Bitmap.Config.ARGB_8888);
-        } catch (OutOfMemoryError ignored) {
-            return null;
+        int[] counts = new int[4096];
+        int[] sumR = new int[4096], sumG = new int[4096], sumB = new int[4096], sumY = new int[4096];
+        for (int y = 0; y < sh; ++y) for (int x = 0; x < sw; ++x) {
+            int i = y * sw + x;
+            int a = small[i * 4 + 3] & 0xff;
+            if (a < 128) continue;
+            int r = small[i * 4] & 0xff, g = small[i * 4 + 1] & 0xff, b = small[i * 4 + 2] & 0xff;
+            int key = ((r >> 4) << 8) | ((g >> 4) << 4) | (b >> 4);
+            counts[key]++;
+            sumR[key] += r;
+            sumG[key] += g;
+            sumB[key] += b;
+            sumY[key] += y;
         }
-        b.copyPixelsFromBuffer(ByteBuffer.wrap(small));
-        return b;
+        int[] picked = new int[3];
+        int[] pickedY = new int[3];  // each colour's mean row, so the gradient reads top to bottom as the frame does
+        int n = 0;
+        for (int round = 0; round < 3; ++round) {
+            int best = -1;
+            double bestScore = 0;
+            for (int key = 0; key < 4096; ++key) {
+                if (counts[key] == 0) continue;
+                int r = sumR[key] / counts[key], g = sumG[key] / counts[key], b = sumB[key] / counts[key];
+                boolean distinct = true;
+                for (int j = 0; j < n; ++j) {
+                    int dr = r - ((picked[j] >> 16) & 0xff);
+                    int dg = g - ((picked[j] >> 8) & 0xff);
+                    int db = b - (picked[j] & 0xff);
+                    if (dr * dr + dg * dg + db * db < 48 * 48) { distinct = false; break; }
+                }
+                if (!distinct) continue;
+                int mx = Math.max(r, Math.max(g, b)), mn = Math.min(r, Math.min(g, b));
+                double saturation = mx == 0 ? 0 : (double) (mx - mn) / mx;
+                double score = counts[key] * (1.0 + saturation);
+                if (score > bestScore) { bestScore = score; best = key; }
+            }
+            if (best < 0) break;
+            picked[n] = 0xff000000 | ((sumR[best] / counts[best]) << 16)
+                    | ((sumG[best] / counts[best]) << 8) | (sumB[best] / counts[best]);
+            pickedY[n] = sumY[best] / counts[best];
+            ++n;
+        }
+        if (n == 0) return null;
+        // Top of the frame first: a mostly-sand photo still shows sky on the top bar.
+        for (int i = 1; i < n; ++i) {
+            int c = picked[i], y = pickedY[i], j = i - 1;
+            while (j >= 0 && pickedY[j] > y) { picked[j + 1] = picked[j]; pickedY[j + 1] = pickedY[j]; --j; }
+            picked[j + 1] = c;
+            pickedY[j + 1] = y;
+        }
+        return java.util.Arrays.copyOf(picked, n);
     }
 
-    /** One snapshot about a second for the Duo's blurred backdrop (main thread). */
+    /** One snapshot about a second for the Duo's live backdrop (main thread). */
     private final Runnable snapshotTick = () -> {
         snapshotTickPosted = false;
         // No duo check here: the tick is only ever posted by maybeStartSnapshotTick,
         // which already requires duo (and duo never changes for this panel).
-        if (displayFill || failed) {
+        if (!displayBackdrop || failed) {
             disarmSnapshot();
             return;
         }
@@ -2192,9 +2281,9 @@ final class PanelView extends SurfaceView implements SurfaceHolder.Callback, Pan
         if (DisplayLink.onScreen(this)) maybeStartSnapshotTick();
     };
 
-    /** Start the snapshot tick, if the Duo may letterbox and it is not already going. */
+    /** Start the snapshot tick, if the Duo may letterbox with a live backdrop and it is not already going. */
     private void maybeStartSnapshotTick() {
-        if (!duo || displayFill || snapshotTickPosted) return;
+        if (!duo || !displayBackdrop || snapshotTickPosted) return;
         snapshotTickPosted = true;
         postDelayed(snapshotTick, SNAPSHOT_MS);
     }
@@ -2209,7 +2298,7 @@ final class PanelView extends SurfaceView implements SurfaceHolder.Callback, Pan
 
     @Override
     public boolean onFrame(int width, int height, ByteBuffer pixels) {
-        // A snapshot for the Duo's blurred backdrop: while one is armed, the frame
+        // A snapshot for the Duo's live backdrop: while one is armed, the frame
         // is sampled down and dropped, never shown as the panel (the GPU's layer
         // shows that). Any other frame while armed is of the other panel or
         // unsampled: drop it too, and stay armed for the next one.
