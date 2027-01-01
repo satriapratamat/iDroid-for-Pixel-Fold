@@ -1518,7 +1518,19 @@ void reset_and_map_shared_cache(const char* guest_dir) {
       // A cache can carry such a segment — the Duo's does, the iPhone's does not — so the keep
       // is data-only here; an executable map is remapped fresh below with its initial
       // protection plus write, as the first mapping did.
-      data_kept[m] = !(wm.init_prot & 4) && vm::cache_data_plain(m) &&
+      // Round 8 only exempted maps whose init_prot already has X. A segment whose init_prot
+      // lacks X can still gain it at runtime — dyld activates one with vm_protect during
+      // load — and the keep's mprotect(RW) strips it again: launchd runs fine on the fresh
+      // map, fsck faults on the kept one at the same pc every boot (0x1d0248020 on
+      // 0.15.1-p-fold-19-g1446c9df). So a map that is executable now is not kept either,
+      // whatever its init_prot says.
+      memobj::Region cur{};
+      const bool exec_now = memobj::region(wm.addr, &cur) && cur.lo <= wm.addr &&
+                            wm.addr < cur.hi && (cur.prot & PROT_EXEC);
+      if (exec_now)
+        ILOG(kLoad, "cache wr map %#llx not kept: executable now (init_prot %u)",
+             (unsigned long long)wm.addr, wm.init_prot);
+      data_kept[m] = !(wm.init_prot & 4) && !exec_now && vm::cache_data_plain(m) &&
                      mprotect(reinterpret_cast<void*>(wm.addr), wm.size, PROT_READ | PROT_WRITE) == 0 &&
                      madvise(reinterpret_cast<void*>(wm.addr), wm.size, MADV_DONTNEED) == 0;
       if (data_kept[m]) kept[nkept++] = {wm.addr, wm.addr + wm.size};
