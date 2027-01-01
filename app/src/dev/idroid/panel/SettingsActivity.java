@@ -2261,6 +2261,10 @@ public final class SettingsActivity extends Activity {
                     .indexOf(PhoneDisplay.displayFit(fillPrefs)));
             LinearLayout fitGroup = group(null);
             row(fitGroup, fitLabel, fitLabels[fitNow], v -> chooseDuoFit(fillPrefs));
+            ui.switchRow(fitGroup, "Pixel Fold 5:6 inner (experimental)",
+                    "1338×1606 at 2× (669×803 pt). Reboot required after changing.",
+                    DuoDisplay.fold56(this),
+                    (button, checked) -> duoPrefs.edit().putBoolean(DuoDisplay.INNER_FOLD_56, checked).apply());
             ui.footer(fitGroup, getString(R.string.duo_display_fit_detail));
         }
         if (current.iphone()) {
