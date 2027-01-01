@@ -336,6 +336,15 @@ jobs:
             echo "::warning::no ANDROID_KEYSTORE secret: signed with a key made for this run"
           fi
 
+      - name: Version code for main
+        run: |
+          # Main's count (576) sits below the backport line's 581, so a main beta would
+          # be refused as a downgrade over the installed backport build — the 551a2d24
+          # beta (576) already hit exactly that. Lift it above the backport line: this
+          # head builds as version code 582. (build-apk.sh takes VERSION_CODE as given,
+          # and writes it into version.properties for Gradle.)
+          echo "VERSION_CODE=$(( $(git rev-list --count HEAD) + 5 ))" >> "$GITHUB_ENV"
+
       - name: APK
         id: apk
         run: |
