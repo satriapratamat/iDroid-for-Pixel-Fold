@@ -1503,15 +1503,8 @@ void reset_and_map_shared_cache(const char* guest_dir) {
   g_cc_checked.store(false, std::memory_order_relaxed);
   // One thread now: a lock another thread held at fork is no one's.
   g_pacga_lock.clear();
-  // The Duo's cache is not kept across exec: on 0.15.1 its second exec (fsck, pid 2) dies
-  // executing a page mapped but not executable (SIGSEGV code 2, pc 0x1d0248020) on every
-  // boot, while 0.14.0 — which mapped the cache anew on every exec — booted it fine. Two
-  // targeted keep fixes changed nothing (round 8: init-X maps; round 10: executable-now
-  // maps), so until the segment is identified the Duo maps anew, exactly as 0.14.0 did.
-  // The iPhone's cache keeps the #5967 win.
   if (g_cache_ready && g_cache_metal == needs_metal() && g_cache_cpu_apps == needs_cpu_apps() &&
-      !vm::ro_cache_dirty() && strcmp(guest_dir, g_cache_dir) == 0 &&
-      g_cache_name != kCacheNameX1) {
+      !vm::ro_cache_dirty() && strcmp(guest_dir, g_cache_dir) == 0) {
     // The cache's data stays where it is too, unless something replaced it: only the pages
     // the last program wrote are dropped, and the file's show again.
     static vm::Range kept[kMaxRoRanges + kMaxWrMaps];
@@ -1567,49 +1560,6 @@ void reset_and_map_shared_cache(const char* guest_dir) {
     ILOG(kLoad, "shared cache reused (%d ro ranges kept, %d of %d wr maps remapped)",
          g_nro_ranges, remapped, g_nwr_maps);
     return;
-  }
-  // Diagnostic: log which arm64e_x1 mapping covers the faulting fsck pc (0x1d0248020)
-  // once per boot so we can exempt only that segment instead of disabling the keep for
-  // all of Duo.
-  static bool duo_pc_logged = false;
-  if (!duo_pc_logged && g_cache_name == kCacheNameX1 && g_cache_ready) {
-    duo_pc_logged = true;
-    constexpr uint64_t kFaultPc = 0x1d0248020ull;
-    bool hit = false;
-    for (int i = 0; i < g_nro_ranges; ++i) {
-      const vm::Range& r = g_ro_ranges[i];
-      if (kFaultPc >= r.lo && kFaultPc < r.hi) {
-        logf("ikernel: Duo x1 fault pc %#llx in RO range [%d] %#llx..%#llx",
-             (unsigned long long)kFaultPc, i, (unsigned long long)r.lo, (unsigned long long)r.hi);
-        hit = true;
-      }
-    }
-    for (int m = 0; m < g_nwr_maps; ++m) {
-      const WrMap& wm = g_wr_maps[m];
-      if (kFaultPc >= wm.addr && kFaultPc < wm.addr + wm.size) {
-        memobj::Region cur{};
-        // region() answers the first region ending above the address, not necessarily
-        // the one containing it — a wr map whose address is currently unmapped would
-        // otherwise report its neighbour's protection.
-        const bool have = memobj::region(wm.addr, &cur) && cur.lo <= wm.addr && wm.addr < cur.hi;
-        logf("ikernel: Duo x1 fault pc %#llx in WR map [%d] %#llx+%#llx init_prot=%u file=%d cur_prot=%#x",
-             (unsigned long long)kFaultPc, m, (unsigned long long)wm.addr,
-             (unsigned long long)wm.size, wm.init_prot, wm.file_idx, have ? cur.prot : 0u);
-        hit = true;
-      }
-    }
-    for (int i = 0; i < g_nexec_maps; ++i) {
-      const vm::Range& r = g_exec_maps[i];
-      if (kFaultPc >= r.lo && kFaultPc < r.hi) {
-        logf("ikernel: Duo x1 fault pc %#llx in EXEC map [%d] %#llx..%#llx",
-             (unsigned long long)kFaultPc, i, (unsigned long long)r.lo, (unsigned long long)r.hi);
-        hit = true;
-      }
-    }
-    if (!hit)
-      logf("ikernel: Duo x1 fault pc %#llx not in %d ro / %d wr / %d exec maps (cache base %#llx)",
-           (unsigned long long)kFaultPc, g_nro_ranges, g_nwr_maps, g_nexec_maps,
-           (unsigned long long)g_cache.base);
   }
   if (g_cache.base)
     ILOG(kLoad, "shared cache mapped anew: %s",

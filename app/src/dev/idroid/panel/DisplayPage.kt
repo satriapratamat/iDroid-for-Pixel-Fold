@@ -210,12 +210,20 @@ internal class DisplayPage(a: SettingsActivity) : SettingsPage(a) {
         ))
         add(Section(
             footer = text(R.string.duo_display_fill_detail),
-            items = listOf(SwitchItem(text(R.string.duo_display_fill),
-                fillPrefs.getBoolean(PhoneDisplay.DISPLAY_FILL, false),
-                "fill screen no black bars crop left dock status bar 填满 屏幕 裁剪") {
-                fillPrefs.edit().putBoolean(PhoneDisplay.DISPLAY_FILL, it).apply()
-                a.changed()
-            }),
+            items = listOf(
+                SwitchItem(text(R.string.duo_display_fill),
+                    fillPrefs.getBoolean(PhoneDisplay.DISPLAY_FILL, false),
+                    "fill screen no black bars crop left dock status bar 填满 屏幕 裁剪") {
+                    fillPrefs.edit().putBoolean(PhoneDisplay.DISPLAY_FILL, it).apply()
+                    a.changed()
+                },
+                SwitchItem("Pixel Fold 5:6 inner (experimental)",
+                    DuoDisplay.fold56(a),
+                    "fold 5:6 1338x1606 669x803 inner aspect edge-to-edge") {
+                    duoPrefs.edit().putBoolean(DuoDisplay.INNER_FOLD_56, it).apply()
+                    a.changed()
+                },
+            ),
         ))
         add(Section(
             footer = text(R.string.settings_lock_screen_detail),

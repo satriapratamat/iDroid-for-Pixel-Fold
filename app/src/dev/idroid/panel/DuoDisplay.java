@@ -41,8 +41,11 @@ final class DuoDisplay {
     /** The Duo's panels in points, and their pixels at 3x (the identity's sizes). */
     static final int[] OUTER_POINTS = {466, 678}, INNER_POINTS = {669, 951};
     static final int[] OUTER = {1398, 2034}, INNER = {2007, 2853};
+    /** Optional Pixel Fold gen 1 5:6 inner panel (669 x 803 pt): 2007x2409 at 3x, 1338x1606 at 2x. */
+    static final int[] INNER_FOLD_56_AT3X = {2007, 2409};
     /** The render scale, in the same prefs as the Duo's screen notes: 2 by default, 3 where chosen. */
     static final String SCALE = "scale";
+    static final String INNER_FOLD_56 = "inner_fold_56";
     static final int DEFAULT_SCALE = 2;
     private DuoDisplay() {}
 
@@ -50,6 +53,11 @@ final class DuoDisplay {
     static int scale(Context c) {
         int s = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getInt(SCALE, DEFAULT_SCALE);
         return s == 3 ? 3 : 2;
+    }
+
+    /** Whether the experimental Pixel Fold 5:6 inner panel ratio is enabled. */
+    static boolean fold56(Context c) {
+        return c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(INNER_FOLD_56, false);
     }
 
     /** A panel's pixels at a scale, from its pixels at 3x. */
@@ -62,9 +70,9 @@ final class DuoDisplay {
         return atScale(OUTER, scale(c));
     }
 
-    /** The inner panel at the chosen scale: the Duo's own, on every host. */
+    /** The inner panel at the chosen scale: the Duo's own, or 5:6 when enabled. */
     static int[] innerPanel(Context c) {
-        return atScale(INNER, scale(c));
+        return atScale(fold56(c) ? INNER_FOLD_56_AT3X : INNER, scale(c));
     }
 
     /** The outer panel as ikernel's --phone-display spec ("932x1356@2" by default). */
