@@ -1503,8 +1503,15 @@ void reset_and_map_shared_cache(const char* guest_dir) {
   g_cc_checked.store(false, std::memory_order_relaxed);
   // One thread now: a lock another thread held at fork is no one's.
   g_pacga_lock.clear();
+  // The Duo's cache is not kept across exec: on 0.15.1 its second exec (fsck, pid 2) dies
+  // executing a page mapped but not executable (SIGSEGV code 2, pc 0x1d0248020) on every
+  // boot, while 0.14.0 — which mapped the cache anew on every exec — booted it fine. Two
+  // targeted keep fixes changed nothing (round 8: init-X maps; round 10: executable-now
+  // maps), so until the segment is identified the Duo maps anew, exactly as 0.14.0 did.
+  // The iPhone's cache keeps the #5967 win.
   if (g_cache_ready && g_cache_metal == needs_metal() && g_cache_cpu_apps == needs_cpu_apps() &&
-      !vm::ro_cache_dirty() && strcmp(guest_dir, g_cache_dir) == 0) {
+      !vm::ro_cache_dirty() && strcmp(guest_dir, g_cache_dir) == 0 &&
+      g_cache_name != kCacheNameX1) {
     // The cache's data stays where it is too, unless something replaced it: only the pages
     // the last program wrote are dropped, and the file's show again.
     static vm::Range kept[kMaxRoRanges + kMaxWrMaps];
