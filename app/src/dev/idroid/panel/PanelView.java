@@ -312,20 +312,21 @@ final class PanelView extends SurfaceView implements SurfaceHolder.Callback, Pan
     private Bitmap fillBitmap;
     private int fillWidth, fillHeight;
     private boolean fillSourceTried;
-    // A Duo's letterbox bars, filled with a blurred copy of the live frame (drawFill):
-    // the panel link's copied frames, one about a second, downscaled to ~64 px across
-    // and drawn back up — the same blur idiom as the wallpaper fill, but of what the
-    // screen shows now. snapshotBitmap is guarded by lock; it is tiny (~64x114, ~29 KiB),
-    // so dropping the reference is enough and it is never recycled. snapshotArmed is
-    // volatile: the tick arms it on the main thread, onFrame clears it on the link's.
-    // The wallpaper blur stays as the fallback until the first snapshot lands.
+    // A Duo's letterbox bars, filled with ambient colours from the live frame (drawFill):
+    // the panel link's copied frames, one about a second, sampled down to ~16 px across
+    // and drawn back up — just soft colour fields, no recognisable picture (at 64 px the
+    // bars still read as a pixelated copy of the screen). snapshotBitmap is guarded by
+    // lock; it is tiny (~16x23, ~1.5 KiB), so dropping the reference is enough and it is
+    // never recycled. snapshotArmed is volatile: the tick arms it on the main thread,
+    // onFrame clears it on the link's. The wallpaper blur stays as the fallback until
+    // the first snapshot lands.
     private Bitmap snapshotBitmap;
     private volatile boolean snapshotArmed;
     private volatile PanelLink snapshotLink;
     private boolean snapshotTickPosted;  // main thread
     private long snapshotLastRequestMs;  // main thread
     private static final long SNAPSHOT_MS = 1000;
-    private static final int SNAPSHOT_W = 64;
+    private static final int SNAPSHOT_W = 16;
     private Bitmap cursorBitmap;  // guarded by lock (CPU fallback)
     private byte[] cursorRgba;    // guarded by lock
     private int cursorImgW, cursorImgH;  // guarded by lock
@@ -2128,7 +2129,7 @@ final class PanelView extends SurfaceView implements SurfaceHolder.Callback, Pan
         draw();
     }
 
-    /** The frame sampled down to ~64 px across, RGBA, or null. No full bitmap is made. */
+    /** The frame sampled down to ~16 px across, RGBA, or null. No full bitmap is made. */
     private Bitmap sampleSnapshot(int width, int height, ByteBuffer pixels) {
         int sw = SNAPSHOT_W;
         int sh = Math.max(16, Math.min(128, Math.round(SNAPSHOT_W * (float) height / width)));
