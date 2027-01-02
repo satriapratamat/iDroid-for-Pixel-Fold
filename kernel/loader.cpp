@@ -1354,6 +1354,29 @@ void map_shared_cache(const char* guest_dir) {
       build_cache_index();
     }
   }
+  static bool duo_fresh_logged = false;
+  if (!duo_fresh_logged && g_cache_name == kCacheNameX1) {
+    duo_fresh_logged = true;
+    constexpr uint64_t kFaultPc = 0x1d0248020ull;
+    if (FILE* mf = fopen("/proc/self/maps", "r")) {
+      char line[512];
+      while (fgets(line, sizeof line, mf)) {
+        unsigned long long lo = 0, hi = 0;
+        if (sscanf(line, "%llx-%llx", &lo, &hi) == 2 && kFaultPc >= lo && kFaultPc < hi) {
+          line[strcspn(line, "\n")] = '\0';
+          logf("ikernel: Duo x1 fresh map: 0x1d0248020 in [%s] (ro=%d wr=%d exec=%d ready=%d)",
+               line, g_nro_ranges, g_nwr_maps, g_nexec_maps, g_cache_ready ? 1 : 0);
+          break;
+        }
+      }
+      fclose(mf);
+    }
+    for (int i = 0; i < g_nro_ranges; ++i) {
+      if (g_ro_ranges[i].hi > 0x1d0000000ull && g_ro_ranges[i].lo < 0x1d0800000ull)
+        logf("ikernel: Duo x1 RO[%d]: %#llx..%#llx", i,
+             (unsigned long long)g_ro_ranges[i].lo, (unsigned long long)g_ro_ranges[i].hi);
+    }
+  }
   ILOG(kLoad, "shared cache base %#llx size %#llx dyld %#llx entry %#llx (ro %d ranges, wr %d maps/%d files)",
        (unsigned long long)g_cache.base, (unsigned long long)g_cache.size,
        (unsigned long long)g_cache.dyld_mh, (unsigned long long)g_cache.dyld_entry,
@@ -1507,7 +1530,8 @@ void reset_and_map_shared_cache(const char* guest_dir) {
   // full cache remap + 16-word re-patch on every exec. Only skip #5967's writable-map keep
   // below for kCacheNameX1 so the WR maps are remapped fresh as 0.14.0 did.
   if (g_cache_ready && g_cache_metal == needs_metal() && g_cache_cpu_apps == needs_cpu_apps() &&
-      !vm::ro_cache_dirty() && strcmp(guest_dir, g_cache_dir) == 0) {
+      !vm::ro_cache_dirty() && strcmp(guest_dir, g_cache_dir) == 0 &&
+      g_cache_name != kCacheNameX1) {
     // The cache's data stays where it is too, unless something replaced it: only the pages
     // the last program wrote are dropped, and the file's show again.
     static vm::Range kept[kMaxRoRanges + kMaxWrMaps];
