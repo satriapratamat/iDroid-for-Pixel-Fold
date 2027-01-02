@@ -1503,11 +1503,11 @@ void reset_and_map_shared_cache(const char* guest_dir) {
   g_cc_checked.store(false, std::memory_order_relaxed);
   // One thread now: a lock another thread held at fork is no one's.
   g_pacga_lock.clear();
-  // Restore the Duo guard: reusing arm64e_x1 across exec reliably crashes /sbin/fsck (pid 2)
-  // with SIGSEGV code 2 at pc 0x1d0248020, causing launchd to restart in a bootloop.
+  // Reuse the RO shared-cache ranges on Duo too (matching 0.14.0 / 52ebb7c8), avoiding the
+  // full cache remap + 16-word re-patch on every exec. Only skip #5967's writable-map keep
+  // below for kCacheNameX1 so the WR maps are remapped fresh as 0.14.0 did.
   if (g_cache_ready && g_cache_metal == needs_metal() && g_cache_cpu_apps == needs_cpu_apps() &&
-      !vm::ro_cache_dirty() && strcmp(guest_dir, g_cache_dir) == 0 &&
-      g_cache_name != kCacheNameX1) {
+      !vm::ro_cache_dirty() && strcmp(guest_dir, g_cache_dir) == 0) {
     // The cache's data stays where it is too, unless something replaced it: only the pages
     // the last program wrote are dropped, and the file's show again.
     static vm::Range kept[kMaxRoRanges + kMaxWrMaps];
@@ -1533,7 +1533,8 @@ void reset_and_map_shared_cache(const char* guest_dir) {
       if (exec_now)
         ILOG(kLoad, "cache wr map %#llx not kept: executable now (init_prot %u)",
              (unsigned long long)wm.addr, wm.init_prot);
-      data_kept[m] = !(wm.init_prot & 4) && !exec_now && vm::cache_data_plain(m) &&
+      data_kept[m] = (g_cache_name != kCacheNameX1) && !(wm.init_prot & 4) && !exec_now &&
+                     vm::cache_data_plain(m) &&
                      mprotect(reinterpret_cast<void*>(wm.addr), wm.size, PROT_READ | PROT_WRITE) == 0 &&
                      madvise(reinterpret_cast<void*>(wm.addr), wm.size, MADV_DONTNEED) == 0;
       if (data_kept[m]) kept[nkept++] = {wm.addr, wm.addr + wm.size};
