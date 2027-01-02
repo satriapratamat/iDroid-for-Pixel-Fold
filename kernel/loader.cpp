@@ -1552,7 +1552,8 @@ void reset_and_map_shared_cache(const char* guest_dir) {
         if (fd < 0) fatal("open %s: %s", g_wr_files[f], strerror(errno));
         ++remapped;
         const WrMap& wm = g_wr_maps[m];
-        void* r = mmap(reinterpret_cast<void*>(wm.addr), wm.size, to_host_prot(wm.init_prot | 2),
+        const uint32_t remap_prot = (g_cache_name == kCacheNameX1) ? wm.init_prot : (wm.init_prot | 2);
+        void* r = mmap(reinterpret_cast<void*>(wm.addr), wm.size, to_host_prot(remap_prot),
                        MAP_PRIVATE | MAP_FIXED, fd, static_cast<off_t>(wm.file_off));
         if (r == MAP_FAILED)
           fatal("remap %s @%#llx: %s", g_wr_files[f], (unsigned long long)wm.addr, strerror(errno));
@@ -1560,7 +1561,44 @@ void reset_and_map_shared_cache(const char* guest_dir) {
       }
       if (fd >= 0) close(fd);
     }
-    publish_wr_cache();
+    // On Duo (arm64e_x1), match 0.14.0 (52ebb7c8): remap WR maps with init_prot and leave
+    // cache_data_protect() off across exec (reset_keeping already cleared g_ncache_data).
+    if (g_cache_name != kCacheNameX1) publish_wr_cache();
+    static bool duo_reuse_logged = false;
+    if (!duo_reuse_logged && g_cache_name == kCacheNameX1) {
+      duo_reuse_logged = true;
+      constexpr uint64_t kFaultPc = 0x1d0248020ull;
+      bool found = false;
+      if (FILE* mf = fopen("/proc/self/maps", "r")) {
+        char line[512];
+        char prev[256] = {};
+        while (fgets(line, sizeof line, mf)) {
+          unsigned long long lo = 0, hi = 0;
+          char perms[8] = {};
+          if (sscanf(line, "%llx-%llx %7s", &lo, &hi, perms) != 3) continue;
+          if (kFaultPc >= lo && kFaultPc < hi) {
+            line[strcspn(line, "\n")] = '\0';
+            logf("ikernel: Duo x1 reuse check: 0x1d0248020 in [%s] (ro=%d wr=%d remapped=%d)",
+                 line, g_nro_ranges, g_nwr_maps, remapped);
+            found = true;
+            break;
+          }
+          if (lo > kFaultPc) {
+            line[strcspn(line, "\n")] = '\0';
+            logf("ikernel: Duo x1 reuse check: 0x1d0248020 gap between [%s] and [%s] (ro=%d wr=%d remapped=%d)",
+                 prev, line, g_nro_ranges, g_nwr_maps, remapped);
+            found = true;
+            break;
+          }
+          snprintf(prev, sizeof prev, "%.255s", line);
+          prev[strcspn(prev, "\n")] = '\0';
+        }
+        fclose(mf);
+      }
+      if (!found)
+        logf("ikernel: Duo x1 reuse check: 0x1d0248020 not seen in /proc/self/maps (ro=%d wr=%d remapped=%d)",
+             g_nro_ranges, g_nwr_maps, remapped);
+    }
     ILOG(kLoad, "shared cache reused (%d ro ranges kept, %d of %d wr maps remapped)",
          g_nro_ranges, remapped, g_nwr_maps);
     return;
