@@ -360,7 +360,15 @@ final class GuestFiles {
 
     private static void camera(Context c, File root) {
         File staging = new File(c.getFilesDir(), "camera-provider");
-        if (copyCached(c, "assets/camera/", staging) == 0) return;
+        int copied = copyCached(c, "assets/camera/", staging);
+        // The ISP lives in the guest root, not the staging dir. A root made
+        // after the assets were staged (the Duo's, reinstalled 2027-01-01)
+        // never gets the ISP when the staging is already up to date, so the
+        // guest has no camera and the Camera app shows a black preview
+        // ("resumed, no stream": cameracaptured never connects). Only skip
+        // the step when this root already has the ISP; the step itself also
+        // publishes the camera services into the root's registry.
+        if (copied == 0 && new File(root, "System/Library/MediaCapture/ISP.mediacapture").isFile()) return;
         org.json.JSONObject lenses = null;
         try {
             lenses = CameraLink.capabilities(c);
